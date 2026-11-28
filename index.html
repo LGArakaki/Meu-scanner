@@ -35,6 +35,10 @@ nav button[aria-current]{opacity:1!important;color:var(--ac)!important}
 #fab{width:68px;height:68px;border-radius:50%;margin-top:-42px;border:5px solid var(--bg);display:grid;place-items:center;padding:0;background:linear-gradient(135deg,#ff4f81,#ff8a1f)!important}
 #fab svg{width:32px;height:32px}
 body:has(#home[hidden]):has(#lib[hidden]) nav{display:none}
+dialog{border:0;border-radius:24px;background:var(--card);color:var(--tx);width:min(92vw,420px);padding:20px}dialog::backdrop{background:#0009}
+input,select{display:block;width:100%;font:inherit;padding:12px;margin:6px 0 12px;border-radius:14px;border:1px solid #8886;background:var(--card);color:var(--tx)}
+#chips{display:flex;gap:8px;overflow-x:auto;padding:4px 2px}#chips button{flex:none;padding:8px 14px}
+.pg b{overflow-wrap:anywhere}
 </style></head><body><main>
 <header><h1>Meu Scanner</h1><span>Digitalize, guarde e compartilhe</span></header>
 
@@ -47,14 +51,18 @@ body:has(#home[hidden]):has(#lib[hidden]) nav{display:none}
 <div class="row"><button id="cam">Tirar foto</button><button id="gal" class="s">Da galeria</button></div>
 <div id="out" hidden>
  <div class="row"><button id="share">Compartilhar</button><button id="save">Baixar imagens</button></div>
+ <div class="row"><button id="info">Nome e categoria</button><button id="send">Enviar PDF</button></div>
  <div class="row"><button id="pdf" hidden>PDF do cartão (A4)</button></div>
  <img id="prev" alt="Prévia da folha A4" style="width:100%;border:1px solid #8886" hidden>
  <div class="row"><button id="join" class="s" hidden>Frente e verso em 1 imagem</button><button id="clear" class="s">Novo documento</button></div>
 </div>
 </section>
 
-<section id="lib" hidden><h2>Documentos</h2><div class="grid" id="docs"></div></section>
+<section id="lib" hidden><h2>Documentos</h2><input id="busca" type="search" placeholder="Buscar pelo nome" aria-label="Buscar pelo nome"><div id="chips"></div><div class="grid" id="docs"></div></section>
 <nav><button id="tabScan" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16"/></svg>Escanear</button><button id="fab" aria-label="Tirar foto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.500 3.500 0 1 0 .01 0"/></svg></button><button id="tabDocs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg>Documentos</button></nav>
+
+<dialog id="dlgEdit"><form method="dialog"><label>Nome<input id="eName" maxlength="60"></label><label>Categoria<select id="eCat"></select></label><label>Ou criar categoria<input id="eNew" maxlength="24" placeholder="Ex.: Trabalho"></label><div class="row"><button class="s" value="no">Cancelar</button><button value="ok">Salvar</button></div></form></dialog>
+<dialog id="dlgSend"><form method="dialog"><b id="sName"></b><p id="sStatus" role="status"></p><div class="row"><button type="button" id="sPdf">Enviar PDF</button><button type="button" id="sDown" class="s">Baixar PDF</button></div><div class="row"><button type="button" id="sImg" class="s">Enviar imagens</button><button class="s">Fechar</button></div></form></dialog>
 
 <section id="camera" hidden>
 <p id="camTitle" role="status"></p>

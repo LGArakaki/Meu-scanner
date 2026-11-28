@@ -181,10 +181,10 @@ function beautify(o){
 }
 
 // Folha A4 a 300 dpi, cartão no tamanho padrão (85,6 x 54 mm), centralizado
-async function sheet(){
+async function sheet(blobs){
   const px=mm=>mm*300/25.4, c=mk(2480,3508), x=c.getContext('2d');
   x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
-  const im=await Promise.all(used().filter(Boolean).map(async p=>{const i=new Image();i.src=p.url;await i.decode();return i}));
+  const im=await Promise.all(blobs.map(b=>createImageBitmap(b)));
   const sizes=im.map(i=>i.width>=i.height?[px(85.6),px(54)]:[px(54),px(85.6)]);
   const gap=px(18);let y=(c.height-sizes.reduce((a,s)=>a+s[1],0)-gap*(im.length-1))/2;
   im.forEach((img,n)=>{
@@ -200,25 +200,39 @@ async function sheet(){
   });
   return c;
 }
-// PDF de uma página A4 contendo a imagem JPEG
-async function toPdf(c){
-  const jpg=new Uint8Array(await(await new Promise(r=>c.toBlob(r,'image/jpeg',.95))).arrayBuffer());
+// PDF: uma página para cada JPEG ({blob,w,h} em pixels e pw,ph em pontos)
+async function makePdf(pgs){
   const enc=new TextEncoder(), parts=[], offs=[];let len=0;
   const add=v=>{const b=typeof v==='string'?enc.encode(v):v;parts.push(b);len+=b.length};
-  const obj=(...v)=>{offs.push(len);add(offs.length+' 0 obj\n');v.forEach(add);add('\nendobj\n')};
-  const draw='q 595.28 0 0 841.89 0 0 cm /I Do Q';
+  const obj=(n,...v)=>{offs[n]=len;add(n+' 0 obj\n');v.forEach(add);add('\nendobj\n')};
   add('%PDF-1.4\n');
-  obj('<</Type/Catalog/Pages 2 0 R>>');obj('<</Type/Pages/Kids[3 0 R]/Count 1>>');
-  obj('<</Type/Page/Parent 2 0 R/MediaBox[0 0 595.28 841.89]/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>');
-  obj(`<</Type/XObject/Subtype/Image/Width ${c.width}/Height ${c.height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>\nstream\n`,jpg,'\nendstream');
-  obj(`<</Length ${draw.length}>>\nstream\n${draw}\nendstream`);
-  const start=len;
-  add('xref\n0 6\n0000000000 65535 f \n'+offs.map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n${start}\n%%EOF`);
+  obj(1,'<</Type/Catalog/Pages 2 0 R>>');
+  obj(2,`<</Type/Pages/Kids[${pgs.map((p,i)=>3+i*3+' 0 R').join(' ')}]/Count ${pgs.length}>>`);
+  for(let i=0;i<pgs.length;i++){
+    const p=pgs[i], n=3+i*3, jpg=new Uint8Array(await p.blob.arrayBuffer()), draw=`q ${p.pw} 0 0 ${p.ph} 0 0 cm /I Do Q`;
+    obj(n,`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${p.pw} ${p.ph}]/Resources<</XObject<</I ${n+1} 0 R>>>>/Contents ${n+2} 0 R>>`);
+    obj(n+1,`<</Type/XObject/Subtype/Image/Width ${p.w}/Height ${p.h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>\nstream\n`,jpg,'\nendstream');
+    obj(n+2,`<</Length ${draw.length}>>\nstream\n${draw}\nendstream`);
+  }
+  const start=len, total=offs.length;
+  add(`xref\n0 ${total}\n0000000000 65535 f \n`+offs.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<</Size ${total}/Root 1 0 R>>\nstartxref\n${start}\n%%EOF`);
   return new Blob(parts,{type:'application/pdf'});
 }
+// Cartão: frente e verso numa folha única. A4/A5: uma página por folha.
+async function docPdf(m,blobs){
+  if(m==='card'){const c=await sheet(blobs.slice(0,2));return makePdf([{blob:await new Promise(r=>c.toBlob(r,'image/jpeg',.95)),w:c.width,h:c.height,pw:595.28,ph:841.89}])}
+  const pgs=[];
+  for(const blob of blobs){
+    const i=await createImageBitmap(blob);let[pw,ph]=m==='a4'?[595.28,841.89]:[419.53,595.28];
+    if(i.width>i.height)[pw,ph]=[ph,pw];
+    pgs.push({blob,w:i.width,h:i.height,pw,ph});i.close();
+  }
+  return makePdf(pgs);
+}
 $('pdf').onclick=async()=>{
-  const c=await sheet();$('prev').src=c.toDataURL('image/jpeg',.7);$('prev').hidden=false;
-  download(new File([await toPdf(c)],`cartao_${ses[mode]}_A4.pdf`,{type:'application/pdf'}));
+  const blobs=used().filter(Boolean).map(p=>p.blob), c=await sheet(blobs);
+  $('prev').src=c.toDataURL('image/jpeg',.7);$('prev').hidden=false;
+  download(new File([await docPdf('card',blobs)],`${await fileName()}_A4.pdf`,{type:'application/pdf'}));
 };
 
 const blobOf=c=>new Promise(r=>c.toBlob(r,'image/jpeg',.92));
@@ -268,25 +282,74 @@ const dbp=new Promise((ok,no)=>{const r=indexedDB.open('meu-scanner',1);r.onupgr
 dbp.catch(()=>{});
 async function tx(modo,fn){const db=await dbp;return new Promise((ok,no)=>{const t=db.transaction('docs',modo),r=fn(t.objectStore('docs'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)})}
 async function persist(){
-  const m=mode, L=docs[m];ses[m]??=stamp();const id=m+'_'+ses[m], pages=Array.from(L,p=>p?p.blob:null);
-  try{await tx('readwrite',s=>pages.some(Boolean)?s.put({id,mode:m,session:ses[m],pages}):s.delete(id));navigator.storage?.persist?.()}
+  const m=mode, L=docs[m];ses[m]??=stamp();const session=ses[m], id=m+'_'+session, pages=Array.from(L,p=>p?p.blob:null);
+  try{const old=await tx('readonly',s=>s.get(id));await tx('readwrite',s=>pages.some(Boolean)?s.put({...old,id,mode:m,session,pages}):s.delete(id));navigator.storage?.persist?.()}
   catch(e){alert('Não consegui guardar em Documentos. Baixe as imagens antes de fechar.')}
 }
 const NOMES={a4:'Folha A4',a5:'Folha A5',card:'Cartão'};
-let thumbs=[];
+let thumbs=[], cat='Todos', allDocs=[];
+const BASE=['Pessoais','Saúde','Casa','Contas','Banco','Outros'];
+const catOf=r=>r.cat||'Outros';
+const dataBR=s=>`${s.slice(6,8)}/${s.slice(4,6)}/${s.slice(0,4)}`;
+const nameOf=r=>r.name||`${NOMES[r.mode]} ${dataBR(r.session)}`;
+const safe=t=>t.replace(/[\\/:*?"<>|]+/g,'-').trim();
+const curId=()=>mode+'_'+ses[mode];
+const getRec=id=>tx('readonly',s=>s.get(id));
+async function fileName(){let r;try{r=await getRec(curId())}catch(e){}return r?.name?safe(r.name):`${mode}_${ses[mode]}`}
+function categories(){let mine=[];try{mine=JSON.parse(localStorage.getItem('cats'))||[]}catch(e){}return[...new Set([...BASE,...mine,...allDocs.map(catOf)])]}
+async function edit(id){
+  const r=await getRec(id);if(!r)return;allDocs=await tx('readonly',s=>s.getAll());
+  $('eName').value=nameOf(r);$('eNew').value='';
+  $('eCat').replaceChildren(...categories().map(c=>new Option(c,c)));$('eCat').value=catOf(r);
+  const d=$('dlgEdit');d.returnValue='';
+  d.onclose=async()=>{
+    if(d.returnValue!=='ok')return;
+    let c=$('eNew').value.trim()||$('eCat').value;
+    c=categories().find(x=>x.toLowerCase()===c.toLowerCase())||c;
+    if(!BASE.includes(c))try{localStorage.setItem('cats',JSON.stringify([...new Set([...categories(),c])]))}catch(e){}
+    try{await tx('readwrite',s=>s.put({...r,name:$('eName').value.trim(),cat:c}))}catch(e){alert('Não consegui salvar o nome.')}
+    if(!$('lib').hidden)showDocs();
+  };
+  d.showModal();
+}
+let sendId=0;
+// Prepara o PDF antes do toque em enviar: o navegador exige que o envio venha direto do toque
+async function openSend(r){
+  const id=++sendId, blobs=r.pages.filter(Boolean), base=safe(nameOf(r))||r.id;
+  $('sName').textContent=nameOf(r);$('sStatus').textContent='Preparando o PDF…';$('sPdf').disabled=$('sDown').disabled=true;
+  const imgs=blobs.map((b,i)=>new File([b],`${base}_${i+1}.jpg`,{type:'image/jpeg'}));
+  const send=async f=>{if(!navigator.canShare?.({files:f})){$('sStatus').textContent='Este navegador não compartilha esses arquivos. Use "Baixar PDF".';return}
+    try{await navigator.share({files:f})}catch(e){if(e.name!=='AbortError')$('sStatus').textContent='Não deu para enviar. Tente "Baixar PDF".'}};
+  $('sImg').onclick=()=>send(imgs);$('dlgSend').showModal();
+  try{
+    const pdf=new File([await docPdf(r.mode,blobs)],base+'.pdf',{type:'application/pdf'});
+    if(id!==sendId)return;
+    $('sStatus').textContent='PDF pronto.';$('sPdf').disabled=$('sDown').disabled=false;
+    $('sPdf').onclick=()=>send([pdf]);$('sDown').onclick=()=>download(pdf);
+  }catch(e){if(id===sendId)$('sStatus').textContent='Não consegui criar o PDF.'}
+}
+$('info').onclick=()=>edit(curId());
+$('send').onclick=async()=>{const r=await getRec(curId()).catch(()=>null);openSend({...r,id:curId(),mode,session:ses[mode]||stamp(),pages:used().map(p=>p?.blob)})};
 async function showDocs(){
-  const box=$('docs');let all;
-  try{all=await tx('readonly',s=>s.getAll())}catch(e){box.textContent='Não consegui abrir os documentos neste navegador.';return}
-  thumbs.forEach(URL.revokeObjectURL);thumbs=[];box.innerHTML='';
-  if(!all.length)box.textContent='Nada aqui ainda. Digitalize algo e ele aparece nesta aba.';
-  all.sort((a,b)=>b.session.localeCompare(a.session));
-  for(const r of all){
+  try{allDocs=await tx('readonly',s=>s.getAll())}catch(e){$('docs').textContent='Não consegui abrir os documentos neste navegador.';return}
+  allDocs.sort((a,b)=>b.session.localeCompare(a.session));paint();
+}
+function paint(){
+  const box=$('docs');thumbs.forEach(URL.revokeObjectURL);thumbs=[];box.innerHTML='';
+  const cs=['Todos',...categories()];if(!cs.includes(cat))cat='Todos';
+  $('chips').replaceChildren(...cs.map(c=>{const b=document.createElement('button');b.className='s';b.textContent=c;b.setAttribute('aria-pressed',c===cat);b.onclick=()=>{cat=c;paint()};return b}));
+  const plain=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(), q=plain($('busca').value);
+  const found=allDocs.filter(r=>(cat==='Todos'||catOf(r)===cat)&&plain(nameOf(r)).includes(q));
+  if(!found.length)box.textContent=allDocs.length?'Nenhum documento encontrado. Mude a busca ou a categoria.':'Nada aqui ainda. Digitalize algo e ele aparece nesta aba.';
+  for(const r of found){
     const el=document.createElement('div');el.className='pg';
     const u=URL.createObjectURL(r.pages.find(Boolean));thumbs.push(u);
-    const s=r.session, n=r.pages.filter(Boolean).length;
-    el.innerHTML=`<img src="${u}" alt=""><b>${NOMES[r.mode]}</b><br><small>${s.slice(6,8)}/${s.slice(4,6)}/${s.slice(0,4)} ${s.slice(8,10)}:${s.slice(10,12)}, ${n} ${n>1?'imagens':'imagem'}</small>`;
+    const img=Object.assign(new Image(),{src:u,alt:'Enviar '+nameOf(r)});img.onclick=()=>openSend(r);
+    const t=document.createElement('b');t.textContent=nameOf(r);
+    const info=document.createElement('small');info.style.display='block';info.textContent=`${catOf(r)}, ${dataBR(r.session)}`;
     const row=document.createElement('div');row.className='row';
-    const add=(t,f)=>{const b=document.createElement('button');b.className='s';b.textContent=t;b.onclick=f;row.append(b)};
+    const add=(txt,f)=>{const b=document.createElement('button');b.className='s';b.textContent=txt;b.onclick=f;row.append(b)};
+    add('Enviar',()=>openSend(r));add('Editar',()=>edit(r.id));
     add('Abrir',()=>{
       docs[r.mode].forEach(p=>p&&URL.revokeObjectURL(p.url));
       docs[r.mode]=r.pages.map(b=>b?{blob:b,url:URL.createObjectURL(b)}:undefined);
@@ -294,9 +357,10 @@ async function showDocs(){
     add('Excluir',async()=>{if(!confirm('Excluir este documento do aparelho?'))return;
       await tx('readwrite',st=>st.delete(r.id));
       if(ses[r.mode]===r.session){docs[r.mode]=[];delete ses[r.mode]}showDocs()});
-    el.append(row);box.append(el);
+    el.append(img,t,info,row);box.append(el);
   }
 }
+$('busca').oninput=paint;
 function tab(lib){
   $('lib').hidden=!lib;$('home').hidden=lib;
   $('tabDocs').toggleAttribute('aria-current',lib);$('tabScan').toggleAttribute('aria-current',!lib);
