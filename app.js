@@ -50,8 +50,8 @@ function render(){
       d.innerHTML+=`<img src="${L[i].url}" alt="${name}">`;
       const r=document.createElement('div'); r.className='row';
       const add=(t,f)=>{const b=document.createElement('button');b.className='s';b.textContent=t;b.onclick=f;r.append(b)};
-      if(!card&&i>0)add('Subir',()=>{[L[i-1],L[i]]=[L[i],L[i-1]];render()});
-      add('Excluir',()=>{URL.revokeObjectURL(L[i].url);card?L[i]=undefined:L.splice(i,1);render()});
+      if(!card&&i>0)add('Subir',()=>{[L[i-1],L[i]]=[L[i],L[i-1]];persist();render()});
+      add('Excluir',()=>{URL.revokeObjectURL(L[i].url);card?L[i]=undefined:L.splice(i,1);persist();render()});
       d.append(r);
     }else{const b=document.createElement('button');b.textContent='Escanear';b.onclick=()=>{if(card)openCam(i);else{slot=i;$('fc').click()}};d.append(b)}
     box.append(d);
@@ -218,7 +218,7 @@ async function toPdf(c){
 }
 $('pdf').onclick=async()=>{
   const c=await sheet();$('prev').src=c.toDataURL('image/jpeg',.7);$('prev').hidden=false;
-  download(new File([await toPdf(c)],`cartao_${session}_A4.pdf`,{type:'application/pdf'}));
+  download(new File([await toPdf(c)],`cartao_${ses[mode]}_A4.pdf`,{type:'application/pdf'}));
 };
 
 const blobOf=c=>new Promise(r=>c.toBlob(r,'image/jpeg',.92));
@@ -228,6 +228,7 @@ async function commit(){
   try{
     const blob=await blobOf(warp()), item={blob,url:URL.createObjectURL(blob)}, L=list();
     if(mode==='card'){let i=slot??(sides===2&&L[0]?1:0);if(L[i])URL.revokeObjectURL(L[i].url);L[i]=item;slot=null}else L.push(item);
+    await persist();
     const again=fromCam&&mode==='card'&&sides===2&&list()[0]&&!list()[1];fromCam=false;
     await next();
     if(again){$('edit').hidden=true;openCam(1)}
@@ -236,8 +237,8 @@ async function commit(){
 }
 
 const stamp=()=>new Date().toLocaleString('sv').replace(/\D/g,'');
-let session=stamp();
-const files=()=>used().map((p,i)=>p&&new File([p.blob],`${mode}_${session}_${mode==='card'?['frente','verso'][i]:i+1}.jpg`,{type:'image/jpeg'})).filter(Boolean);
+const ses={};
+const files=()=>{const session=ses[mode];return used().map((p,i)=>p&&new File([p.blob],`${mode}_${ses[mode]}_${mode==='card'?['frente','verso'][i]:i+1}.jpg`,{type:'image/jpeg'})).filter(Boolean)};
 function download(f){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 $('save').onclick=async()=>{for(const f of files()){download(f);await new Promise(r=>setTimeout(r,500))}};
 $('share').onclick=async()=>{const f=files();if(navigator.canShare?.({files:f})){try{await navigator.share({files:f})}catch(e){if(e.name!=='AbortError')alert('Não deu para compartilhar. Use "Baixar imagens".')}}else alert('Este navegador não compartilha esses arquivos. Use "Baixar imagens".')};
@@ -246,9 +247,9 @@ $('join').onclick=async()=>{
   const W=Math.max(...im.map(i=>i.width)),m=60,c=mk(W+m*2,im[0].height+im[1].height+m*3),x=c.getContext('2d');
   x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);let y=m;
   for(const i of im){x.drawImage(i,m+(W-i.width)/2,y);y+=i.height+m}
-  download(new File([await blobOf(c)],`cartao_${session}_frente_verso.jpg`));
+  download(new File([await blobOf(c)],`cartao_${ses[mode]}_frente_verso.jpg`));
 };
-$('clear').onclick=()=>{if(confirm('Apagar as digitalizações deste modo? Salve antes o que quiser manter.')){list().forEach(p=>p&&URL.revokeObjectURL(p.url));docs[mode]=[];session=stamp();render()}};
+$('clear').onclick=()=>{list().forEach(p=>p&&URL.revokeObjectURL(p.url));docs[mode]=[];delete ses[mode];render()};
 document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;filter=mode==='card'?'beauty':'magic';render()});
 document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset.f;draw()});
 $('cam').onclick=()=>{if(mode==='card')openCam(sides===2&&list()[0]&&!list()[1]?1:0);else{slot=null;$('fc').click()}};
@@ -261,6 +262,46 @@ $('rot').onclick=()=>{const c=mk(src.height,src.width),x=c.getContext('2d'),h=sr
 $('auto').onclick=()=>{pts=detect();draw()};
 $('full').onclick=()=>{pts=[[0,0],[src.width,0],[src.width,src.height],[0,src.height]];draw()};
 $('cancel').onclick=next;$('ok').onclick=commit;
-addEventListener('beforeunload',e=>{if(Object.values(docs).some(l=>l.some(Boolean)))e.preventDefault()});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+// Documentos guardados no próprio aparelho (IndexedDB)
+const dbp=new Promise((ok,no)=>{const r=indexedDB.open('meu-scanner',1);r.onupgradeneeded=()=>r.result.createObjectStore('docs',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+dbp.catch(()=>{});
+async function tx(modo,fn){const db=await dbp;return new Promise((ok,no)=>{const t=db.transaction('docs',modo),r=fn(t.objectStore('docs'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)})}
+async function persist(){
+  const m=mode, L=docs[m];ses[m]??=stamp();const id=m+'_'+ses[m], pages=Array.from(L,p=>p?p.blob:null);
+  try{await tx('readwrite',s=>pages.some(Boolean)?s.put({id,mode:m,session:ses[m],pages}):s.delete(id));navigator.storage?.persist?.()}
+  catch(e){alert('Não consegui guardar em Documentos. Baixe as imagens antes de fechar.')}
+}
+const NOMES={a4:'Folha A4',a5:'Folha A5',card:'Cartão'};
+let thumbs=[];
+async function showDocs(){
+  const box=$('docs');let all;
+  try{all=await tx('readonly',s=>s.getAll())}catch(e){box.textContent='Não consegui abrir os documentos neste navegador.';return}
+  thumbs.forEach(URL.revokeObjectURL);thumbs=[];box.innerHTML='';
+  if(!all.length)box.textContent='Nada aqui ainda. Digitalize algo e ele aparece nesta aba.';
+  all.sort((a,b)=>b.session.localeCompare(a.session));
+  for(const r of all){
+    const el=document.createElement('div');el.className='pg';
+    const u=URL.createObjectURL(r.pages.find(Boolean));thumbs.push(u);
+    const s=r.session, n=r.pages.filter(Boolean).length;
+    el.innerHTML=`<img src="${u}" alt=""><b>${NOMES[r.mode]}</b><br><small>${s.slice(6,8)}/${s.slice(4,6)}/${s.slice(0,4)} ${s.slice(8,10)}:${s.slice(10,12)}, ${n} ${n>1?'imagens':'imagem'}</small>`;
+    const row=document.createElement('div');row.className='row';
+    const add=(t,f)=>{const b=document.createElement('button');b.className='s';b.textContent=t;b.onclick=f;row.append(b)};
+    add('Abrir',()=>{
+      docs[r.mode].forEach(p=>p&&URL.revokeObjectURL(p.url));
+      docs[r.mode]=r.pages.map(b=>b?{blob:b,url:URL.createObjectURL(b)}:undefined);
+      ses[r.mode]=r.session;mode=r.mode;filter=mode==='card'?'beauty':'magic';if(mode==='card')sides=r.pages[1]?2:1;tab(false)});
+    add('Excluir',async()=>{if(!confirm('Excluir este documento do aparelho?'))return;
+      await tx('readwrite',st=>st.delete(r.id));
+      if(ses[r.mode]===r.session){docs[r.mode]=[];delete ses[r.mode]}showDocs()});
+    el.append(row);box.append(el);
+  }
+}
+function tab(lib){
+  $('lib').hidden=!lib;$('home').hidden=lib;
+  $('tabDocs').toggleAttribute('aria-current',lib);$('tabScan').toggleAttribute('aria-current',!lib);
+  lib?showDocs():render();scrollTo(0,0);
+}
+$('tabScan').onclick=()=>tab(false);$('tabDocs').onclick=()=>tab(true);
+$('fab').onclick=()=>{tab(false);$('cam').click()};
 render();

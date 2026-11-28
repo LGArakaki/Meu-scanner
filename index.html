@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#123a5c"><title>Meu Scanner</title>
+<meta name="theme-color" content="#6c3bff"><title>Meu Scanner</title>
 <link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{--bg:#eef2f6;--card:#fff;--tx:#14202e;--ac:#123a5c;--ln:#0fa883;color-scheme:light}
@@ -16,12 +16,31 @@ button.s{background:var(--card);color:var(--tx);border:1px solid #8886}button[ar
 canvas{display:block;max-width:100%;margin:auto;touch-action:none}[hidden]{display:none!important}
 #stage{position:relative;margin:auto;overflow:hidden}#video{display:block;width:100%}
 #frame{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:3px solid var(--ln);border-radius:12px;box-shadow:0 0 0 2000px #0008}
+
+:root{--bg:#f3f0ff;--card:#fff;--tx:#1d1740;--ac:#6c3bff;--ln:#ff4f81}
+@media(prefers-color-scheme:dark){:root{--bg:#120e26;--card:#221b42;--tx:#f1eeff;--ac:#7c52ff}}
+main{padding-bottom:120px}
+header{background:linear-gradient(130deg,#6c3bff,#d63ad0 55%,#ff5f6d);color:#fff;border-radius:24px;padding:22px 20px;box-shadow:0 10px 24px #6c3bff55}
+h1{margin:0;border:0;padding:0;font-size:1.7rem}
+button{border-radius:16px;font-weight:600;transition:transform .12s}button:active{transform:scale(.96)}button:focus-visible{outline:3px solid #00c2d1}
+button:not(.s):not(.tile){background:linear-gradient(120deg,var(--ac),#b23ae0)}
+svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tile{display:flex;flex-direction:column;align-items:center;gap:8px;padding:18px 6px;color:#fff;background:linear-gradient(145deg,#5b4bff,#8b3dff);box-shadow:0 8px 18px #6c3bff44}
+.tile[data-m=a5]{background:linear-gradient(145deg,#007f9e,#0a9f86)}.tile[data-m=card]{background:linear-gradient(145deg,#e62e73,#e8590c)}
+.tile[aria-pressed=true]{outline:3px solid var(--tx);outline-offset:2px}
+.pg{border-radius:20px;box-shadow:0 6px 18px #2a145522}.pg img{border-radius:12px}
+nav{position:fixed;left:16px;right:16px;bottom:calc(14px + env(safe-area-inset-bottom));max-width:480px;margin:auto;display:flex;justify-content:space-around;align-items:center;background:var(--card);border-radius:30px;padding:8px;box-shadow:0 10px 30px #1d174055}
+nav button:not(#fab){display:flex;flex-direction:column;align-items:center;background:none!important;color:var(--tx);opacity:.6;padding:4px 10px;font-size:.78rem}
+nav button[aria-current]{opacity:1!important;color:var(--ac)!important}
+#fab{width:68px;height:68px;border-radius:50%;margin-top:-42px;border:5px solid var(--bg);display:grid;place-items:center;padding:0;background:linear-gradient(135deg,#ff4f81,#ff8a1f)!important}
+#fab svg{width:32px;height:32px}
+body:has(#home[hidden]):has(#lib[hidden]) nav{display:none}
 </style></head><body><main>
-<h1>Meu Scanner</h1>
+<header><h1>Meu Scanner</h1><span>Digitalize, guarde e compartilhe</span></header>
 
 <section id="home">
 <p>O que você vai escanear?</p>
-<div class="row" id="modes"><button class="s" data-m="a4">Folha A4</button><button class="s" data-m="a5">Folha A5</button><button class="s" data-m="card">Cartão</button></div>
+<div class="row" id="modes"><button class="tile" data-m="a4"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></svg>Folha A4</button><button class="tile" data-m="a5"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></svg>Folha A5</button><button class="tile" data-m="card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM3 10h18M7 15h4"/></svg>Cartão</button></div>
 <div class="row" id="sides" hidden><button class="s" data-n="1">Só frente</button><button class="s" data-n="2">Frente e verso</button></div>
 <p id="hint"></p>
 <div class="grid" id="pages"></div>
@@ -33,6 +52,9 @@ canvas{display:block;max-width:100%;margin:auto;touch-action:none}[hidden]{displ
  <div class="row"><button id="join" class="s" hidden>Frente e verso em 1 imagem</button><button id="clear" class="s">Novo documento</button></div>
 </div>
 </section>
+
+<section id="lib" hidden><h2>Documentos</h2><div class="grid" id="docs"></div></section>
+<nav><button id="tabScan" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16"/></svg>Escanear</button><button id="fab" aria-label="Tirar foto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.500 3.500 0 1 0 .01 0"/></svg></button><button id="tabDocs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg>Documentos</button></nav>
 
 <section id="camera" hidden>
 <p id="camTitle" role="status"></p>
