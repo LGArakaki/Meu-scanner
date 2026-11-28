@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#123a5c"><title>Meu Scanner</title>
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#eef2f6;--card:#fff;--tx:#14202e;--ac:#123a5c;--ln:#0fa883;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1721;--card:#1b2634;--tx:#e8eef5;--ac:#2d6a9f;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;font:16px system-ui,sans-serif;background:var(--bg);color:var(--tx);padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:620px;margin:auto;padding:16px}h1{font-size:1.5rem;border-bottom:3px solid var(--ln);padding-bottom:8px}
+button,.btn{font:inherit;border:0;border-radius:10px;padding:13px;background:var(--ac);color:#fff;cursor:pointer;text-align:center}
+button.s{background:var(--card);color:var(--tx);border:1px solid #8886}button[aria-pressed=true]{outline:3px solid var(--ln)}button:disabled{opacity:.4}
+.row{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}.row>*{flex:1}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.pg{background:var(--card);border-radius:8px;padding:8px}.pg img{width:100%;height:180px;object-fit:contain}.pg button{padding:7px;font-size:.85rem}
+canvas{display:block;max-width:100%;margin:auto;touch-action:none}[hidden]{display:none!important}
+</style></head><body><main>
+<h1>Meu Scanner</h1>
+
+<section id="home">
+<p>O que você vai escanear?</p>
+<div class="row" id="modes"><button class="s" data-m="a4">Folha A4</button><button class="s" data-m="a5">Folha A5</button><button class="s" data-m="card">Cartão</button></div>
+<p id="hint"></p>
+<div class="grid" id="pages"></div>
+<div class="row"><button id="cam">Tirar foto</button><button id="gal" class="s">Da galeria</button></div>
+<div id="out" hidden>
+ <div class="row"><button id="share">Compartilhar</button><button id="save">Baixar imagens</button></div>
+ <div class="row"><button id="join" class="s" hidden>Frente e verso em 1 imagem</button><button id="clear" class="s">Novo documento</button></div>
+</div>
+</section>
+
+<section id="edit" hidden>
+<p>Arraste os 4 pontos até os cantos do documento.</p>
+<canvas id="cv"></canvas>
+<div class="row"><button class="s" id="rot">Girar</button><button class="s" id="auto">Detectar bordas</button><button class="s" id="full">Foto inteira</button></div>
+<div class="row" id="filters"><button class="s" data-f="orig">Original</button><button class="s" data-f="magic">Realçado</button><button class="s" data-f="gray">Cinza</button><button class="s" data-f="bw">P&amp;B</button></div>
+<div class="row"><button class="s" id="cancel">Cancelar</button><button id="ok">Salvar digitalização</button></div>
+</section>
+<input type="file" id="fc" accept="image/*" capture="environment" hidden>
+<input type="file" id="fg" accept="image/*" multiple hidden>
+</main><script src="app.js"></script></body></html>

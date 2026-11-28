@@ -1,0 +1,165 @@
+const $=id=>document.getElementById(id), mk=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
+const SIZE={a4:[1654,2339],a5:[1165,1654],card:[1348,850]};
+let mode='a4', docs={a4:[],a5:[],card:[]}, queue=[], src, pts, filter='magic', slot=null, busy=false;
+const list=()=>docs[mode];
+
+function render(){
+  document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
+  const card=mode==='card', L=list();
+  $('hint').textContent=card?'Escaneie a frente e depois o verso (o verso é opcional).':'Adicione quantas folhas quiser. Use um fundo que contraste com o papel.';
+  const box=$('pages'); box.innerHTML='';
+  const n=card?2:L.length;
+  for(let i=0;i<n;i++){
+    const d=document.createElement('div'); d.className='pg';
+    const name=card?['Frente','Verso'][i]:'Folha '+(i+1);
+    d.innerHTML=`<b>${name}</b>`;
+    if(L[i]){
+      d.innerHTML+=`<img src="${L[i].url}" alt="${name}">`;
+      const r=document.createElement('div'); r.className='row';
+      const add=(t,f)=>{const b=document.createElement('button');b.className='s';b.textContent=t;b.onclick=f;r.append(b)};
+      if(!card&&i>0)add('Subir',()=>{[L[i-1],L[i]]=[L[i],L[i-1]];render()});
+      add('Excluir',()=>{URL.revokeObjectURL(L[i].url);card?L[i]=undefined:L.splice(i,1);render()});
+      d.append(r);
+    }else{const b=document.createElement('button');b.textContent='Escanear';b.onclick=()=>{slot=i;$('fc').click()};d.append(b)}
+    box.append(d);
+  }
+  $('out').hidden=!L.some(Boolean);
+  $('join').hidden=!(card&&L[0]&&L[1]);
+}
+
+async function next(){
+  const f=queue.shift();
+  if(!f){slot=null;$('edit').hidden=true;$('home').hidden=false;render();return}
+  const img=new Image(), u=URL.createObjectURL(f);
+  img.src=u;
+  try{await img.decode()}catch{alert('Não consegui abrir essa imagem. Tente um JPG ou PNG.');URL.revokeObjectURL(u);return next()}
+  const k=Math.min(1,2800/Math.max(img.width,img.height));
+  src=mk(Math.round(img.width*k),Math.round(img.height*k));
+  src.getContext('2d').drawImage(img,0,0,src.width,src.height);
+  URL.revokeObjectURL(u);
+  $('home').hidden=true;$('edit').hidden=false;
+  pts=detect();draw();scrollTo(0,0);
+}
+
+const inset=()=>{const w=src.width,h=src.height,a=w*.06,b=h*.06;return[[a,b],[w-a,b],[w-a,h-b],[a,h-b]]};
+
+// Papel claro sobre fundo contrastante: limiar de Otsu + maior região
+function detect(){
+  const k=300/Math.max(src.width,src.height), w=Math.round(src.width*k), h=Math.round(src.height*k);
+  const c=mk(w,h), x=c.getContext('2d');x.drawImage(src,0,0,w,h);
+  const d=x.getImageData(0,0,w,h).data, g=new Uint8Array(w*h), hs=Array(256).fill(0);
+  let sum=0;
+  for(let i=0;i<g.length;i++){g[i]=(d[i*4]*3+d[i*4+1]*6+d[i*4+2])/10;hs[g[i]]++;sum+=g[i]}
+  let n=0,s=0,best=0,t=128;
+  for(let v=0;v<256;v++){n+=hs[v];s+=v*hs[v];const m=g.length-n;if(!n||!m)continue;const q=n*m*(s/n-(sum-s)/m)**2;if(q>best){best=q;t=v}}
+  const seen=new Uint8Array(w*h);let big=[];
+  for(let i=0;i<g.length;i++){
+    if(seen[i]||g[i]<=t)continue;
+    const st=[i],reg=[];seen[i]=1;
+    while(st.length){const p=st.pop();reg.push(p);const px=p%w;
+      for(const q of [px?p-1:-1,px<w-1?p+1:-1,p-w,p+w])if(q>=0&&q<g.length&&!seen[q]&&g[q]>t){seen[q]=1;st.push(q)}}
+    if(reg.length>big.length)big=reg;
+  }
+  if(big.length<w*h*.12||big.length>w*h*.96)return inset();
+  const fs=[(a,b)=>-a-b,(a,b)=>a-b,(a,b)=>a+b,(a,b)=>b-a];
+  return fs.map(f=>{let m=-1e9,r;for(const p of big){const a=p%w,b=p/w|0,v=f(a,b);if(v>m){m=v;r=[a/k,b/k]}}return r});
+}
+
+let scale=1;
+function draw(){
+  const cv=$('cv'), maxW=Math.min(innerWidth-32,588), maxH=innerHeight*.58;
+  scale=Math.min(maxW/src.width,maxH/src.height);
+  cv.width=src.width*scale;cv.height=src.height*scale;
+  const x=cv.getContext('2d');x.drawImage(src,0,0,cv.width,cv.height);
+  x.strokeStyle='#0fa883';x.lineWidth=3;x.beginPath();
+  pts.forEach((p,i)=>x[i?'lineTo':'moveTo'](p[0]*scale,p[1]*scale));x.closePath();x.stroke();
+  for(const p of pts){x.beginPath();x.arc(p[0]*scale,p[1]*scale,11,0,7);x.fillStyle='#0fa88399';x.fill();x.stroke()}
+  document.querySelectorAll('[data-f]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===filter));
+}
+let drag=-1;
+const pos=e=>{const r=$('cv').getBoundingClientRect();return[(e.clientX-r.left)*$('cv').width/r.width/scale,(e.clientY-r.top)*$('cv').height/r.height/scale]};
+$('cv').onpointerdown=e=>{const p=pos(e),ds=pts.map(q=>Math.hypot(q[0]-p[0],q[1]-p[1])),m=Math.min(...ds);if(m<45/scale){drag=ds.indexOf(m);$('cv').setPointerCapture(e.pointerId)}};
+$('cv').onpointermove=e=>{if(drag<0)return;const p=pos(e);pts[drag]=[Math.max(0,Math.min(src.width,p[0])),Math.max(0,Math.min(src.height,p[1]))];draw()};
+$('cv').onpointerup=$('cv').onpointercancel=()=>drag=-1;
+
+// Homografia: leva cada pixel do resultado ao ponto correspondente na foto
+function homography(W,H,q){
+  const A=[];[[0,0],[W,0],[W,H],[0,H]].forEach(([u,v],i)=>{const[x,y]=q[i];A.push([u,v,1,0,0,0,-u*x,-v*x,x],[0,0,0,u,v,1,-u*y,-v*y,y])});
+  for(let c=0;c<8;c++){let m=c;for(let r=c+1;r<8;r++)if(Math.abs(A[r][c])>Math.abs(A[m][c]))m=r;[A[c],A[m]]=[A[m],A[c]];
+    for(let r=0;r<8;r++)if(r!==c){const f=A[r][c]/A[c][c];for(let j=c;j<9;j++)A[r][j]-=f*A[c][j]}}
+  return A.map((r,i)=>r[8]/r[i]);
+}
+function warp(){
+  const L=(a,b)=>Math.hypot(pts[a][0]-pts[b][0],pts[a][1]-pts[b][1]);
+  let[W,H]=SIZE[mode];const wide=L(0,1)+L(3,2)>L(0,3)+L(1,2);
+  if(wide!==W>H)[W,H]=[H,W];
+  const h=homography(W,H,pts), sw=src.width, sh=src.height;
+  const s=src.getContext('2d').getImageData(0,0,sw,sh).data, c=mk(W,H), x=c.getContext('2d'), o=x.createImageData(W,H);
+  for(let v=0,i=0;v<H;v++)for(let u=0;u<W;u++,i+=4){
+    const z=h[6]*u+h[7]*v+1;
+    const X=Math.max(0,Math.min(sw-1.001,(h[0]*u+h[1]*v+h[2])/z)), Y=Math.max(0,Math.min(sh-1.001,(h[3]*u+h[4]*v+h[5])/z));
+    const x0=X|0,y0=Y|0,a=X-x0,b=Y-y0,p=(y0*sw+x0)*4,q=p+sw*4;
+    for(let k=0;k<3;k++)o.data[i+k]=(s[p+k]*(1-a)+s[p+4+k]*a)*(1-b)+(s[q+k]*(1-a)+s[q+4+k]*a)*b;
+    o.data[i+3]=255;
+  }
+  if(filter!=='orig')enhance(o,c);
+  x.putImageData(o,0,0);return c;
+}
+// Remove sombras comparando cada pixel com a iluminação do fundo ao redor
+function enhance(o,c){
+  const{width:W,height:H,data:d}=o;
+  const sm=mk(48,64),sx=sm.getContext('2d'),tmp=mk(W,H);tmp.getContext('2d').putImageData(o,0,0);
+  sx.drawImage(tmp,0,0,48,64);
+  const a=sx.getImageData(0,0,48,64),copy=a.data.slice();
+  for(let y=0;y<64;y++)for(let x=0;x<48;x++){let m=0;
+    for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++){const p=(Math.max(0,Math.min(63,y+j))*48+Math.max(0,Math.min(47,x+i)))*4;m=Math.max(m,(copy[p]*3+copy[p+1]*6+copy[p+2])/10)}
+    const p=(y*48+x)*4;a.data[p]=a.data[p+1]=a.data[p+2]=m}
+  sx.putImageData(a,0,0);
+  const bg=mk(W,H),bx=bg.getContext('2d');bx.drawImage(sm,0,0,W,H);
+  const l=bx.getImageData(0,0,W,H).data;
+  for(let i=0;i<d.length;i+=4){
+    // em cartões, só ajusta contraste para não lavar fundos coloridos
+    const gain=mode==='card'?1:255/Math.max(60,l[i]);
+    for(let k=0;k<3;k++)d[i+k]=(d[i+k]*gain-128)*1.18+132;
+    if(filter!=='magic'){let g=(d[i]*3+d[i+1]*6+d[i+2])/10;if(filter==='bw')g=g>165?255:0;d[i]=d[i+1]=d[i+2]=g}
+  }
+}
+
+const blobOf=c=>new Promise(r=>c.toBlob(r,'image/jpeg',.92));
+async function commit(){
+  if(busy)return;busy=true;$('ok').disabled=true;$('ok').textContent='Processando…';
+  await new Promise(r=>setTimeout(r,50));
+  try{
+    const blob=await blobOf(warp()), item={blob,url:URL.createObjectURL(blob)}, L=list();
+    if(mode==='card'){let i=slot??(L[0]?1:0);if(L[i])URL.revokeObjectURL(L[i].url);L[i]=item;slot=null}else L.push(item);
+    await next();
+  }catch(e){alert('Não foi possível processar. Ajuste os cantos e tente de novo.')}
+  busy=false;$('ok').disabled=false;$('ok').textContent='Salvar digitalização';
+}
+
+const stamp=()=>new Date().toLocaleString('sv').replace(/\D/g,'');
+let session=stamp();
+const files=()=>list().map((p,i)=>p&&new File([p.blob],`${mode}_${session}_${mode==='card'?['frente','verso'][i]:i+1}.jpg`,{type:'image/jpeg'})).filter(Boolean);
+function download(f){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+$('save').onclick=async()=>{for(const f of files()){download(f);await new Promise(r=>setTimeout(r,500))}};
+$('share').onclick=async()=>{const f=files();if(navigator.canShare?.({files:f})){try{await navigator.share({files:f})}catch(e){if(e.name!=='AbortError')alert('Não deu para compartilhar. Use "Baixar imagens".')}}else alert('Este navegador não compartilha esses arquivos. Use "Baixar imagens".')};
+$('join').onclick=async()=>{
+  const im=await Promise.all(list().map(async p=>{const i=new Image();i.src=p.url;await i.decode();return i}));
+  const W=Math.max(...im.map(i=>i.width)),m=60,c=mk(W+m*2,im[0].height+im[1].height+m*3),x=c.getContext('2d');
+  x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);let y=m;
+  for(const i of im){x.drawImage(i,m+(W-i.width)/2,y);y+=i.height+m}
+  download(new File([await blobOf(c)],`cartao_${session}_frente_verso.jpg`));
+};
+$('clear').onclick=()=>{if(confirm('Apagar as digitalizações deste modo? Salve antes o que quiser manter.')){list().forEach(p=>p&&URL.revokeObjectURL(p.url));docs[mode]=[];session=stamp();render()}};
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;filter='magic';render()});
+document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset.f;draw()});
+$('cam').onclick=()=>{slot=null;$('fc').click()};$('gal').onclick=()=>{slot=null;$('fg').click()};
+for(const id of ['fc','fg'])$(id).onchange=e=>{queue=[...e.target.files];if(mode==='card')queue=queue.slice(0,slot!==null?1:2);e.target.value='';if(queue.length)next()};
+$('rot').onclick=()=>{const c=mk(src.height,src.width),x=c.getContext('2d'),h=src.height;x.translate(h,0);x.rotate(Math.PI/2);x.drawImage(src,0,0);
+  const p=pts.map(([a,b])=>[h-b,a]);pts=[p[3],p[0],p[1],p[2]];src=c;draw()};
+$('auto').onclick=()=>{pts=detect();draw()};
+$('full').onclick=()=>{pts=[[0,0],[src.width,0],[src.width,src.height],[0,src.height]];draw()};
+$('cancel').onclick=next;$('ok').onclick=commit;
+addEventListener('beforeunload',e=>{if(Object.values(docs).some(l=>l.some(Boolean)))e.preventDefault()});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+render();
