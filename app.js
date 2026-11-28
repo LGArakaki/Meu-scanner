@@ -2,13 +2,46 @@ const $=id=>document.getElementById(id), mk=(w,h)=>Object.assign(document.create
 const SIZE={a4:[1654,2339],a5:[1165,1654],card:[1348,850]};
 let mode='a4', docs={a4:[],a5:[],card:[]}, queue=[], src, pts, filter='magic', slot=null, busy=false;
 const list=()=>docs[mode];
+let sides=2, stream=null, camId=0, box, guide=null, fromCam=false;
+const used=()=>mode==='card'&&sides===1?list().slice(0,1):list();
+
+function closeCam(){camId++;stream?.getTracks().forEach(t=>t.stop());stream=null;$('camera').hidden=true;$('home').hidden=false}
+async function openCam(i){
+  slot=i;closeCam();const id=camId, v=$('video');
+  $('home').hidden=true;$('camera').hidden=false;$('shot').disabled=true;
+  $('camTitle').textContent='Fotografando: '+['frente','verso'][i];
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:2560},height:{ideal:1920}}});
+    if(id!==camId){s.getTracks().forEach(t=>t.stop());return}
+    stream=s;v.srcObject=s;await v.play();layout();$('shot').disabled=false;
+  }catch(e){if(id!==camId)return;closeCam();render();$('hint').textContent='Não consegui abrir a câmera. Libere a permissão no navegador ou use "Da galeria".'}
+}
+// moldura no formato do cartão, calculada em pixels do vídeo
+function layout(){
+  const v=$('video'), W=v.videoWidth, H=v.videoHeight;if(!W)return;
+  const w=Math.min(W*.86,H*.8*1.586), h=w/1.586;box={x:(W-w)/2,y:(H-h)/2,w,h};
+  $('stage').style.width=`min(100%,${60*W/H}vh)`;
+  Object.assign($('frame').style,{width:w/W*100+'%',height:h/H*100+'%'});
+}
+function shot(){
+  const v=$('video');layout();
+  // recorta a moldura com uma margem para permitir o ajuste dos cantos
+  const mx=Math.min(box.x,box.w*.08), my=Math.min(box.y,box.h*.12);
+  const c=mk(Math.round(box.w+2*mx),Math.round(box.h+2*my));
+  c.getContext('2d').drawImage(v,box.x-mx,box.y-my,c.width,c.height,0,0,c.width,c.height);
+  guide=[[mx,my],[mx+box.w,my],[mx+box.w,my+box.h],[mx,my+box.h]];
+  const i=slot;closeCam();slot=i;fromCam=true;src=c;pts=guide.map(p=>[...p]);
+  $('home').hidden=true;$('edit').hidden=false;draw();scrollTo(0,0);
+}
 
 function render(){
   document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
   const card=mode==='card', L=list();
-  $('hint').textContent=card?'Escaneie a frente e depois o verso (o verso é opcional).':'Adicione quantas folhas quiser. Use um fundo que contraste com o papel.';
+  $('hint').textContent=card?'Toque em Tirar foto para usar a moldura.':'Adicione quantas folhas quiser. Use um fundo que contraste com o papel.';
   const box=$('pages'); box.innerHTML='';
-  const n=card?2:L.length;
+  const n=card?sides:L.length;
+  $('sides').hidden=!card;
+  document.querySelectorAll('[data-n]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===sides));
   for(let i=0;i<n;i++){
     const d=document.createElement('div'); d.className='pg';
     const name=card?['Frente','Verso'][i]:'Folha '+(i+1);
@@ -20,13 +53,13 @@ function render(){
       if(!card&&i>0)add('Subir',()=>{[L[i-1],L[i]]=[L[i],L[i-1]];render()});
       add('Excluir',()=>{URL.revokeObjectURL(L[i].url);card?L[i]=undefined:L.splice(i,1);render()});
       d.append(r);
-    }else{const b=document.createElement('button');b.textContent='Escanear';b.onclick=()=>{slot=i;$('fc').click()};d.append(b)}
+    }else{const b=document.createElement('button');b.textContent='Escanear';b.onclick=()=>{if(card)openCam(i);else{slot=i;$('fc').click()}};d.append(b)}
     box.append(d);
   }
-  $('out').hidden=!L.some(Boolean);
+  $('out').hidden=!used().some(Boolean);
   $('pdf').hidden=!(card&&L[0]);$('prev').hidden=true;
   document.querySelector('[data-f=beauty]').hidden=!card;
-  $('join').hidden=!(card&&L[0]&&L[1]);
+  $('join').hidden=!(card&&sides===2&&L[0]&&L[1]);
 }
 
 async function next(){
@@ -40,7 +73,7 @@ async function next(){
   src.getContext('2d').drawImage(img,0,0,src.width,src.height);
   URL.revokeObjectURL(u);
   $('home').hidden=true;$('edit').hidden=false;
-  pts=detect();draw();scrollTo(0,0);
+  guide=null;fromCam=false;pts=detect();draw();scrollTo(0,0);
 }
 
 const inset=()=>{const w=src.width,h=src.height,a=w*.06,b=h*.06;return[[a,b],[w-a,b],[w-a,h-b],[a,h-b]]};
@@ -151,7 +184,7 @@ function beautify(o){
 async function sheet(){
   const px=mm=>mm*300/25.4, c=mk(2480,3508), x=c.getContext('2d');
   x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
-  const im=await Promise.all(list().filter(Boolean).map(async p=>{const i=new Image();i.src=p.url;await i.decode();return i}));
+  const im=await Promise.all(used().filter(Boolean).map(async p=>{const i=new Image();i.src=p.url;await i.decode();return i}));
   const sizes=im.map(i=>i.width>=i.height?[px(85.6),px(54)]:[px(54),px(85.6)]);
   const gap=px(18);let y=(c.height-sizes.reduce((a,s)=>a+s[1],0)-gap*(im.length-1))/2;
   im.forEach((img,n)=>{
@@ -194,15 +227,17 @@ async function commit(){
   await new Promise(r=>setTimeout(r,50));
   try{
     const blob=await blobOf(warp()), item={blob,url:URL.createObjectURL(blob)}, L=list();
-    if(mode==='card'){let i=slot??(L[0]?1:0);if(L[i])URL.revokeObjectURL(L[i].url);L[i]=item;slot=null}else L.push(item);
+    if(mode==='card'){let i=slot??(sides===2&&L[0]?1:0);if(L[i])URL.revokeObjectURL(L[i].url);L[i]=item;slot=null}else L.push(item);
+    const again=fromCam&&mode==='card'&&sides===2&&list()[0]&&!list()[1];fromCam=false;
     await next();
+    if(again){$('edit').hidden=true;openCam(1)}
   }catch(e){alert('Não foi possível processar. Ajuste os cantos e tente de novo.')}
   busy=false;$('ok').disabled=false;$('ok').textContent='Salvar digitalização';
 }
 
 const stamp=()=>new Date().toLocaleString('sv').replace(/\D/g,'');
 let session=stamp();
-const files=()=>list().map((p,i)=>p&&new File([p.blob],`${mode}_${session}_${mode==='card'?['frente','verso'][i]:i+1}.jpg`,{type:'image/jpeg'})).filter(Boolean);
+const files=()=>used().map((p,i)=>p&&new File([p.blob],`${mode}_${session}_${mode==='card'?['frente','verso'][i]:i+1}.jpg`,{type:'image/jpeg'})).filter(Boolean);
 function download(f){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 $('save').onclick=async()=>{for(const f of files()){download(f);await new Promise(r=>setTimeout(r,500))}};
 $('share').onclick=async()=>{const f=files();if(navigator.canShare?.({files:f})){try{await navigator.share({files:f})}catch(e){if(e.name!=='AbortError')alert('Não deu para compartilhar. Use "Baixar imagens".')}}else alert('Este navegador não compartilha esses arquivos. Use "Baixar imagens".')};
@@ -216,8 +251,11 @@ $('join').onclick=async()=>{
 $('clear').onclick=()=>{if(confirm('Apagar as digitalizações deste modo? Salve antes o que quiser manter.')){list().forEach(p=>p&&URL.revokeObjectURL(p.url));docs[mode]=[];session=stamp();render()}};
 document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;filter=mode==='card'?'beauty':'magic';render()});
 document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset.f;draw()});
-$('cam').onclick=()=>{slot=null;$('fc').click()};$('gal').onclick=()=>{slot=null;$('fg').click()};
-for(const id of ['fc','fg'])$(id).onchange=e=>{queue=[...e.target.files];if(mode==='card')queue=queue.slice(0,slot!==null?1:2);e.target.value='';if(queue.length)next()};
+$('cam').onclick=()=>{if(mode==='card')openCam(sides===2&&list()[0]&&!list()[1]?1:0);else{slot=null;$('fc').click()}};
+$('shot').onclick=shot;$('camClose').onclick=()=>{closeCam();render()};
+document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{sides=+b.dataset.n;render()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!$('camera').hidden){closeCam();render()}});$('gal').onclick=()=>{slot=null;$('fg').click()};
+for(const id of ['fc','fg'])$(id).onchange=e=>{queue=[...e.target.files];if(mode==='card')queue=queue.slice(0,slot!==null?1:sides);e.target.value='';if(queue.length)next()};
 $('rot').onclick=()=>{const c=mk(src.height,src.width),x=c.getContext('2d'),h=src.height;x.translate(h,0);x.rotate(Math.PI/2);x.drawImage(src,0,0);
   const p=pts.map(([a,b])=>[h-b,a]);pts=[p[3],p[0],p[1],p[2]];src=c;draw()};
 $('auto').onclick=()=>{pts=detect();draw()};
