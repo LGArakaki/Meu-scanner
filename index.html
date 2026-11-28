@@ -43,6 +43,7 @@ input,select{display:block;width:100%;font:inherit;padding:12px;margin:6px 0 12p
 <header><h1>Meu Scanner</h1><span>Digitalize, guarde e compartilhe</span></header>
 
 <section id="home">
+<div id="remind" class="pg" role="status" hidden><p id="remindText"></p><button id="remindBtn">Fazer backup</button></div>
 <p>O que você vai escanear?</p>
 <div class="row" id="modes"><button class="tile" data-m="a4"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></svg>Folha A4</button><button class="tile" data-m="a5"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></svg>Folha A5</button><button class="tile" data-m="card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM3 10h18M7 15h4"/></svg>Cartão</button></div>
 <div class="row" id="sides" hidden><button class="s" data-n="1">Só frente</button><button class="s" data-n="2">Frente e verso</button></div>
@@ -58,16 +59,19 @@ input,select{display:block;width:100%;font:inherit;padding:12px;margin:6px 0 12p
 </div>
 </section>
 
-<section id="lib" hidden><h2>Documentos</h2><input id="busca" type="search" placeholder="Buscar pelo nome" aria-label="Buscar pelo nome"><div id="chips"></div><div class="grid" id="docs"></div></section>
+<section id="lib" hidden><h2>Documentos</h2><input id="busca" type="search" placeholder="Buscar pelo nome" aria-label="Buscar pelo nome"><div id="chips"></div><div class="grid" id="docs"></div>
+<div class="pg"><b>Backup</b><p id="bkStatus" role="status"></p><div class="row"><button id="bkMake">Fazer backup</button><button id="bkLoad" class="s">Restaurar backup</button></div><label>Lembrar de fazer backup<select id="bkDays"><option value="1">Todo dia</option><option value="7">A cada 7 dias</option></select></label><input type="file" id="bkFile" hidden></div></section>
 <nav><button id="tabScan" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16"/></svg>Escanear</button><button id="fab" aria-label="Tirar foto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.500 3.500 0 1 0 .01 0"/></svg></button><button id="tabDocs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg>Documentos</button></nav>
 
 <dialog id="dlgEdit"><form method="dialog"><label>Nome<input id="eName" maxlength="60"></label><label>Categoria<select id="eCat"></select></label><label>Ou criar categoria<input id="eNew" maxlength="24" placeholder="Ex.: Trabalho"></label><div class="row"><button class="s" value="no">Cancelar</button><button value="ok">Salvar</button></div></form></dialog>
 <dialog id="dlgSend"><form method="dialog"><b id="sName"></b><p id="sStatus" role="status"></p><div class="row"><button type="button" id="sPdf">Enviar PDF</button><button type="button" id="sDown" class="s">Baixar PDF</button></div><div class="row"><button type="button" id="sImg" class="s">Enviar imagens</button><button class="s">Fechar</button></div></form></dialog>
 
+<dialog id="dlgPass"><form method="dialog"><b id="passTitle"></b><p id="passHelp"></p><label>Senha<input type="password" id="pass1" autocomplete="off"></label><label id="pass2Box">Repita a senha<input type="password" id="pass2" autocomplete="off"></label><p id="passMsg" role="alert"></p><div class="row"><button type="button" class="s" id="passNo">Cancelar</button><button id="passOk">Continuar</button></div></form></dialog>
+
 <section id="camera" hidden>
 <p id="camTitle" role="status"></p>
 <div id="stage"><video id="video" autoplay playsinline muted></video><div id="frame"></div></div>
-<p>Encaixe o cartão deitado dentro da moldura, com os cantos nas bordas.</p>
+<p id="camHint"></p>
 <div class="row"><button class="s" id="camClose">Cancelar</button><button id="shot" disabled>Capturar</button></div>
 </section>
 
@@ -76,7 +80,7 @@ input,select{display:block;width:100%;font:inherit;padding:12px;margin:6px 0 12p
 <canvas id="cv"></canvas>
 <div class="row"><button class="s" id="rot">Girar</button><button class="s" id="auto">Detectar bordas</button><button class="s" id="full">Foto inteira</button></div>
 <div class="row" id="filters"><button class="s" data-f="orig">Original</button><button class="s" data-f="magic">Realçado</button><button class="s" data-f="gray">Cinza</button><button class="s" data-f="beauty">Embelezar</button><button class="s" data-f="bw">P&amp;B</button></div>
-<div class="row"><button class="s" id="cancel">Cancelar</button><button id="ok">Salvar digitalização</button></div>
+<div class="row"><button class="s" id="cancel">Cancelar</button><button id="more" hidden>+ Próxima folha</button><button id="ok">Salvar digitalização</button></div>
 </section>
 <input type="file" id="fc" accept="image/*" capture="environment" hidden>
 <input type="file" id="fg" accept="image/*" multiple hidden>

@@ -9,7 +9,10 @@ function closeCam(){camId++;stream?.getTracks().forEach(t=>t.stop());stream=null
 async function openCam(i){
   slot=i;closeCam();const id=camId, v=$('video');
   $('home').hidden=true;$('camera').hidden=false;$('shot').disabled=true;
-  $('camTitle').textContent='Fotografando: '+['frente','verso'][i];
+  const card=mode==='card';
+  $('camTitle').textContent=card?'Fotografando: '+['frente','verso'][i]:'Fotografando: folha '+(i+1);
+  $('camHint').textContent=card?'Encaixe o cartão deitado dentro da moldura.':'Encaixe a folha em pé dentro da moldura.';
+  $('camClose').textContent=!card&&i>0?'Concluir':'Cancelar';
   try{
     const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:2560},height:{ideal:1920}}});
     if(id!==camId){s.getTracks().forEach(t=>t.stop());return}
@@ -19,7 +22,7 @@ async function openCam(i){
 // moldura no formato do cartão, calculada em pixels do vídeo
 function layout(){
   const v=$('video'), W=v.videoWidth, H=v.videoHeight;if(!W)return;
-  const w=Math.min(W*.86,H*.8*1.586), h=w/1.586;box={x:(W-w)/2,y:(H-h)/2,w,h};
+  const r=mode==='card'?1.586:1/1.414, w=Math.min(W*.86,H*.84*r), h=w/r;box={x:(W-w)/2,y:(H-h)/2,w,h};
   $('stage').style.width=`min(100%,${60*W/H}vh)`;
   Object.assign($('frame').style,{width:w/W*100+'%',height:h/H*100+'%'});
 }
@@ -31,7 +34,7 @@ function shot(){
   c.getContext('2d').drawImage(v,box.x-mx,box.y-my,c.width,c.height,0,0,c.width,c.height);
   guide=[[mx,my],[mx+box.w,my],[mx+box.w,my+box.h],[mx,my+box.h]];
   const i=slot;closeCam();slot=i;fromCam=true;src=c;pts=guide.map(p=>[...p]);
-  $('home').hidden=true;$('edit').hidden=false;draw();scrollTo(0,0);
+  $('home').hidden=true;$('edit').hidden=false;labels();draw();scrollTo(0,0);
 }
 
 function render(){
@@ -73,7 +76,7 @@ async function next(){
   src.getContext('2d').drawImage(img,0,0,src.width,src.height);
   URL.revokeObjectURL(u);
   $('home').hidden=true;$('edit').hidden=false;
-  guide=null;fromCam=false;pts=detect();draw();scrollTo(0,0);
+  guide=null;fromCam=false;labels();pts=detect();draw();scrollTo(0,0);
 }
 
 const inset=()=>{const w=src.width,h=src.height,a=w*.06,b=h*.06;return[[a,b],[w-a,b],[w-a,h-b],[a,h-b]]};
@@ -236,18 +239,23 @@ $('pdf').onclick=async()=>{
 };
 
 const blobOf=c=>new Promise(r=>c.toBlob(r,'image/jpeg',.92));
-async function commit(){
-  if(busy)return;busy=true;$('ok').disabled=true;$('ok').textContent='Processando…';
+function labels(){
+  const sheetMode=mode!=='card';
+  $('more').hidden=!(sheetMode&&fromCam);
+  $('ok').textContent=!sheetMode?'Salvar digitalização':queue.length?'Salvar e continuar':'Concluir';
+}
+async function commit(more){
+  if(busy)return;busy=true;const lock=v=>['ok','more','cancel'].forEach(i=>$(i).disabled=v);lock(true);$('ok').textContent='Processando…';
   await new Promise(r=>setTimeout(r,50));
   try{
     const blob=await blobOf(warp()), item={blob,url:URL.createObjectURL(blob)}, L=list();
     if(mode==='card'){let i=slot??(sides===2&&L[0]?1:0);if(L[i])URL.revokeObjectURL(L[i].url);L[i]=item;slot=null}else L.push(item);
     await persist();
-    const again=fromCam&&mode==='card'&&sides===2&&list()[0]&&!list()[1];fromCam=false;
+    const again=fromCam&&(mode==='card'?sides===2&&list()[0]&&!list()[1]:more===true);fromCam=false;
     await next();
-    if(again){$('edit').hidden=true;openCam(1)}
-  }catch(e){alert('Não foi possível processar. Ajuste os cantos e tente de novo.')}
-  busy=false;$('ok').disabled=false;$('ok').textContent='Salvar digitalização';
+    if(again){$('edit').hidden=true;openCam(mode==='card'?1:list().length)}
+  }catch(e){labels();alert('Não foi possível processar. Ajuste os cantos e tente de novo.')}
+  busy=false;lock(false);
 }
 
 const stamp=()=>new Date().toLocaleString('sv').replace(/\D/g,'');
@@ -266,7 +274,7 @@ $('join').onclick=async()=>{
 $('clear').onclick=()=>{list().forEach(p=>p&&URL.revokeObjectURL(p.url));docs[mode]=[];delete ses[mode];render()};
 document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;filter=mode==='card'?'beauty':'magic';render()});
 document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset.f;draw()});
-$('cam').onclick=()=>{if(mode==='card')openCam(sides===2&&list()[0]&&!list()[1]?1:0);else{slot=null;$('fc').click()}};
+$('cam').onclick=()=>openCam(mode==='card'?(sides===2&&list()[0]&&!list()[1]?1:0):list().length);
 $('shot').onclick=shot;$('camClose').onclick=()=>{closeCam();render()};
 document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{sides=+b.dataset.n;render()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!$('camera').hidden){closeCam();render()}});$('gal').onclick=()=>{slot=null;$('fg').click()};
@@ -275,7 +283,7 @@ $('rot').onclick=()=>{const c=mk(src.height,src.width),x=c.getContext('2d'),h=sr
   const p=pts.map(([a,b])=>[h-b,a]);pts=[p[3],p[0],p[1],p[2]];src=c;draw()};
 $('auto').onclick=()=>{pts=detect();draw()};
 $('full').onclick=()=>{pts=[[0,0],[src.width,0],[src.width,src.height],[0,src.height]];draw()};
-$('cancel').onclick=next;$('ok').onclick=commit;
+$('cancel').onclick=next;$('ok').onclick=()=>commit(false);$('more').onclick=()=>commit(true);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 // Documentos guardados no próprio aparelho (IndexedDB)
 const dbp=new Promise((ok,no)=>{const r=indexedDB.open('meu-scanner',1);r.onupgradeneeded=()=>r.result.createObjectStore('docs',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
@@ -283,7 +291,7 @@ dbp.catch(()=>{});
 async function tx(modo,fn){const db=await dbp;return new Promise((ok,no)=>{const t=db.transaction('docs',modo),r=fn(t.objectStore('docs'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)})}
 async function persist(){
   const m=mode, L=docs[m];ses[m]??=stamp();const session=ses[m], id=m+'_'+session, pages=Array.from(L,p=>p?p.blob:null);
-  try{const old=await tx('readonly',s=>s.get(id));await tx('readwrite',s=>pages.some(Boolean)?s.put({...old,id,mode:m,session,pages}):s.delete(id));navigator.storage?.persist?.()}
+  try{const old=await tx('readonly',s=>s.get(id));await tx('readwrite',s=>pages.some(Boolean)?s.put({...old,id,mode:m,session,pages}):s.delete(id));navigator.storage?.persist?.();remind()}
   catch(e){alert('Não consegui guardar em Documentos. Baixe as imagens antes de fechar.')}
 }
 const NOMES={a4:'Folha A4',a5:'Folha A5',card:'Cartão'};
@@ -361,10 +369,69 @@ function paint(){
   }
 }
 $('busca').oninput=paint;
+// Backup: um arquivo com tudo, cifrado com AES-GCM a partir da senha
+const MAGIC='MSBK1', te=new TextEncoder(), td=new TextDecoder();
+async function chave(senha,salt){
+  const base=await crypto.subtle.importKey('raw',te.encode(senha),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+function askPass(novo,acao){
+  $('passTitle').textContent=novo?'Criar backup':'Restaurar backup';
+  $('passHelp').textContent=novo?'Use pelo menos 8 caracteres. Sem a senha não é possível recuperar o arquivo.':'Digite a senha usada neste backup.';
+  $('pass2Box').hidden=!novo;$('pass1').value=$('pass2').value=$('passMsg').textContent='';
+  $('passOk').disabled=false;
+  $('passOk').onclick=async e=>{
+    e.preventDefault();const s=$('pass1').value;
+    if(novo&&s.length<8){$('passMsg').textContent='A senha precisa de 8 caracteres ou mais.';return}
+    if(novo&&s!==$('pass2').value){$('passMsg').textContent='As senhas não são iguais.';return}
+    $('passOk').disabled=true;$('passMsg').textContent='Processando…';
+    try{const msg=await acao(s);$('dlgPass').close();$('pass1').value=$('pass2').value='';$('bkStatus').textContent=msg;remind()}
+    catch(err){$('passOk').disabled=false;$('passMsg').textContent=novo?'Não consegui criar o backup.':'Não consegui restaurar. Confira a senha e o arquivo.'}
+  };
+  $('dlgPass').showModal();
+}
+async function makeBackup(senha){
+  allDocs=await tx('readonly',s=>s.getAll());
+  const blobs=[], lista=allDocs.map(r=>({...r,pages:Array.from(r.pages,b=>{if(!b)return 0;blobs.push(b);return b.size})}));
+  const json=te.encode(JSON.stringify({cats:categories(),docs:lista}));
+  const dados=await new Blob([new Uint32Array([json.length]),json,...blobs]).arrayBuffer();
+  const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12));
+  const cifra=await crypto.subtle.encrypt({name:'AES-GCM',iv},await chave(senha,salt),dados);
+  download(new File([MAGIC,salt,iv,cifra],`meu-scanner-backup_${stamp()}.msbk`,{type:'application/octet-stream'}));
+  store.set('ultimoBackup',Date.now());
+  return `Backup gerado com ${lista.length} documento(s). Confira o arquivo em Downloads e guarde uma cópia fora do celular.`;
+}
+async function restore(file,senha){
+  const b=new Uint8Array(await file.arrayBuffer());
+  if(td.decode(b.slice(0,5))!==MAGIC)throw Error('formato');
+  const dados=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(21,33)},await chave(senha,b.slice(5,21)),b.slice(33));
+  const n=new DataView(dados).getUint32(0,true), info=JSON.parse(td.decode(dados.slice(4,4+n)));
+  let pos=4+n;
+  const regs=info.docs.map(r=>({...r,pages:r.pages.map(t=>{if(!t)return null;const p=new Blob([dados.slice(pos,pos+t)],{type:'image/jpeg'});pos+=t;return p})}));
+  const tem=new Set(await tx('readonly',s=>s.getAllKeys())), novos=regs.filter(r=>!tem.has(r.id));
+  await tx('readwrite',s=>{novos.forEach(r=>s.add(r));return s.count()});
+  store.set('cats',JSON.stringify([...new Set([...categories(),...info.cats])]));
+  await showDocs();
+  return `${novos.length} documento(s) restaurado(s). ${regs.length-novos.length} já estavam no aparelho e foram mantidos.`;
+}
+async function remind(){
+  let total=0;try{total=await tx('readonly',s=>s.count())}catch(e){}
+  const dias=+(store.get('diasBackup')||1), ult=+store.get('ultimoBackup');
+  $('bkDays').value=dias;
+  $('remind').hidden=!(total&&(!ult||Date.now()-ult>=dias*864e5));
+  $('remindText').textContent=ult?`Último backup gerado em ${new Date(ult).toLocaleDateString('pt-BR')}.`:'Você ainda não fez backup dos seus documentos.';
+}
+$('bkMake').onclick=$('remindBtn').onclick=()=>askPass(true,makeBackup);
+$('bkLoad').onclick=()=>$('bkFile').click();
+$('bkFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)askPass(false,s=>restore(f,s))};
+$('bkDays').onchange=e=>{store.set('diasBackup',e.target.value);remind()};
+$('passNo').onclick=()=>$('dlgPass').close();
+remind();
 function tab(lib){
   $('lib').hidden=!lib;$('home').hidden=lib;
   $('tabDocs').toggleAttribute('aria-current',lib);$('tabScan').toggleAttribute('aria-current',!lib);
-  lib?showDocs():render();scrollTo(0,0);
+  lib?showDocs():render();remind();scrollTo(0,0);
 }
 $('tabScan').onclick=()=>tab(false);$('tabDocs').onclick=()=>tab(true);
 $('fab').onclick=()=>{tab(false);$('cam').click()};
