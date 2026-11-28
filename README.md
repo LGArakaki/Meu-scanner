@@ -2,7 +2,7 @@
 
 App web (PWA) para digitalizar folhas A4, A5 e cartões pelo celular, gerando imagens JPG.
 
-Abrir o app: https://lgarakaki.github.io/meu-scanner/
+Abrir o app: https://lgarakaki.github.io/Meu-scanner/
 
 Versão de teste: ainda falta validar o app em um aparelho real.
 
