@@ -24,6 +24,8 @@ function render(){
     box.append(d);
   }
   $('out').hidden=!L.some(Boolean);
+  $('pdf').hidden=!(card&&L[0]);$('prev').hidden=true;
+  document.querySelector('[data-f=beauty]').hidden=!card;
   $('join').hidden=!(card&&L[0]&&L[1]);
 }
 
@@ -43,15 +45,20 @@ async function next(){
 
 const inset=()=>{const w=src.width,h=src.height,a=w*.06,b=h*.06;return[[a,b],[w-a,b],[w-a,h-b],[a,h-b]]};
 
-// Papel claro sobre fundo contrastante: limiar de Otsu + maior região
+// Documento sobre fundo contrastante: limiar de Otsu + maior região
 function detect(){
   const k=300/Math.max(src.width,src.height), w=Math.round(src.width*k), h=Math.round(src.height*k);
   const c=mk(w,h), x=c.getContext('2d');x.drawImage(src,0,0,w,h);
   const d=x.getImageData(0,0,w,h).data, g=new Uint8Array(w*h), hs=Array(256).fill(0);
   let sum=0;
-  for(let i=0;i<g.length;i++){g[i]=(d[i*4]*3+d[i*4+1]*6+d[i*4+2])/10;hs[g[i]]++;sum+=g[i]}
+  // compara cada pixel com a cor do fundo (bordas da foto), para não cortar faixas coloridas
+  const bd=[[],[],[]];
+  for(let i=0;i<g.length;i++){const a=i%w,y=i/w|0;if(a<3||y<3||a>w-4||y>h-4)for(let j=0;j<3;j++)bd[j].push(d[i*4+j])}
+  const fundo=bd.map(v=>v.sort((p,q)=>p-q)[v.length>>1]);
+  for(let i=0;i<g.length;i++){g[i]=Math.min(255,Math.hypot(d[i*4]-fundo[0],d[i*4+1]-fundo[1],d[i*4+2]-fundo[2]));hs[g[i]]++;sum+=g[i]}
   let n=0,s=0,best=0,t=128;
   for(let v=0;v<256;v++){n+=hs[v];s+=v*hs[v];const m=g.length-n;if(!n||!m)continue;const q=n*m*(s/n-(sum-s)/m)**2;if(q>best){best=q;t=v}}
+  t=Math.min(t,60); // limite baixo mantém faixas escuras coloridas dentro do cartão
   const seen=new Uint8Array(w*h);let big=[];
   for(let i=0;i<g.length;i++){
     if(seen[i]||g[i]<=t)continue;
@@ -102,7 +109,7 @@ function warp(){
     for(let k=0;k<3;k++)o.data[i+k]=(s[p+k]*(1-a)+s[p+4+k]*a)*(1-b)+(s[q+k]*(1-a)+s[q+4+k]*a)*b;
     o.data[i+3]=255;
   }
-  if(filter!=='orig')enhance(o,c);
+  if(filter==='beauty')beautify(o);else if(filter!=='orig')enhance(o,c);
   x.putImageData(o,0,0);return c;
 }
 // Remove sombras comparando cada pixel com a iluminação do fundo ao redor
@@ -124,6 +131,62 @@ function enhance(o,c){
     if(filter!=='magic'){let g=(d[i]*3+d[i+1]*6+d[i+2])/10;if(filter==='bw')g=g>165?255:0;d[i]=d[i+1]=d[i+2]=g}
   }
 }
+
+// Embelezar: níveis automáticos, cor um pouco mais viva e nitidez suave
+function beautify(o){
+  const{width:W,height:H,data:d}=o, hs=Array(256).fill(0), lum=i=>(d[i]*3+d[i+1]*6+d[i+2])/10;
+  for(let i=0;i<d.length;i+=4)hs[lum(i)|0]++;
+  const pct=f=>{let n=0,v=0;while(v<255&&(n+=hs[v])<W*H*f)v++;return v};
+  let lo=Math.min(pct(.01),70), hi=Math.max(pct(.97),180);
+  for(let i=0;i<d.length;i+=4){
+    for(let k=0;k<3;k++)d[i+k]=(d[i+k]-lo)*255/(hi-lo);
+    const g=lum(i);for(let k=0;k<3;k++)d[i+k]=g+(d[i+k]-g)*1.12;
+  }
+  const s=d.slice(), r=W*4;
+  for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*r+x*4;
+    for(let k=i;k<i+3;k++)d[k]=s[k]+(4*s[k]-s[k-4]-s[k+4]-s[k-r]-s[k+r])*.15}
+}
+
+// Folha A4 a 300 dpi, cartão no tamanho padrão (85,6 x 54 mm), centralizado
+async function sheet(){
+  const px=mm=>mm*300/25.4, c=mk(2480,3508), x=c.getContext('2d');
+  x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+  const im=await Promise.all(list().filter(Boolean).map(async p=>{const i=new Image();i.src=p.url;await i.decode();return i}));
+  const sizes=im.map(i=>i.width>=i.height?[px(85.6),px(54)]:[px(54),px(85.6)]);
+  const gap=px(18);let y=(c.height-sizes.reduce((a,s)=>a+s[1],0)-gap*(im.length-1))/2;
+  im.forEach((img,n)=>{
+    const[w,h]=sizes[n], left=(c.width-w)/2, r=px(3.18);
+    const path=()=>{x.beginPath();x.moveTo(left+r,y);x.arcTo(left+w,y,left+w,y+h,r);x.arcTo(left+w,y+h,left,y+h,r);x.arcTo(left,y+h,left,y,r);x.arcTo(left,y,left+w,y,r);x.closePath()};
+    x.save();path();x.clip();x.drawImage(img,left,y,w,h);x.restore();
+    path();x.strokeStyle='#bbb';x.lineWidth=2;x.stroke();
+    // marcas de corte do lado de fora dos cantos
+    x.strokeStyle='#555';x.beginPath();const a=px(1.5),b=px(6);
+    for(const[cx,dx]of[[left,-1],[left+w,1]])for(const[cy,dy]of[[y,-1],[y+h,1]]){
+      x.moveTo(cx+dx*a,cy);x.lineTo(cx+dx*b,cy);x.moveTo(cx,cy+dy*a);x.lineTo(cx,cy+dy*b)}
+    x.stroke();y+=h+gap;
+  });
+  return c;
+}
+// PDF de uma página A4 contendo a imagem JPEG
+async function toPdf(c){
+  const jpg=new Uint8Array(await(await new Promise(r=>c.toBlob(r,'image/jpeg',.95))).arrayBuffer());
+  const enc=new TextEncoder(), parts=[], offs=[];let len=0;
+  const add=v=>{const b=typeof v==='string'?enc.encode(v):v;parts.push(b);len+=b.length};
+  const obj=(...v)=>{offs.push(len);add(offs.length+' 0 obj\n');v.forEach(add);add('\nendobj\n')};
+  const draw='q 595.28 0 0 841.89 0 0 cm /I Do Q';
+  add('%PDF-1.4\n');
+  obj('<</Type/Catalog/Pages 2 0 R>>');obj('<</Type/Pages/Kids[3 0 R]/Count 1>>');
+  obj('<</Type/Page/Parent 2 0 R/MediaBox[0 0 595.28 841.89]/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>');
+  obj(`<</Type/XObject/Subtype/Image/Width ${c.width}/Height ${c.height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>\nstream\n`,jpg,'\nendstream');
+  obj(`<</Length ${draw.length}>>\nstream\n${draw}\nendstream`);
+  const start=len;
+  add('xref\n0 6\n0000000000 65535 f \n'+offs.map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n${start}\n%%EOF`);
+  return new Blob(parts,{type:'application/pdf'});
+}
+$('pdf').onclick=async()=>{
+  const c=await sheet();$('prev').src=c.toDataURL('image/jpeg',.7);$('prev').hidden=false;
+  download(new File([await toPdf(c)],`cartao_${session}_A4.pdf`,{type:'application/pdf'}));
+};
 
 const blobOf=c=>new Promise(r=>c.toBlob(r,'image/jpeg',.92));
 async function commit(){
@@ -151,7 +214,7 @@ $('join').onclick=async()=>{
   download(new File([await blobOf(c)],`cartao_${session}_frente_verso.jpg`));
 };
 $('clear').onclick=()=>{if(confirm('Apagar as digitalizações deste modo? Salve antes o que quiser manter.')){list().forEach(p=>p&&URL.revokeObjectURL(p.url));docs[mode]=[];session=stamp();render()}};
-document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;filter='magic';render()});
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;filter=mode==='card'?'beauty':'magic';render()});
 document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset.f;draw()});
 $('cam').onclick=()=>{slot=null;$('fc').click()};$('gal').onclick=()=>{slot=null;$('fg').click()};
 for(const id of ['fc','fg'])$(id).onchange=e=>{queue=[...e.target.files];if(mode==='card')queue=queue.slice(0,slot!==null?1:2);e.target.value='';if(queue.length)next()};

@@ -25,6 +25,8 @@ canvas{display:block;max-width:100%;margin:auto;touch-action:none}[hidden]{displ
 <div class="row"><button id="cam">Tirar foto</button><button id="gal" class="s">Da galeria</button></div>
 <div id="out" hidden>
  <div class="row"><button id="share">Compartilhar</button><button id="save">Baixar imagens</button></div>
+ <div class="row"><button id="pdf" hidden>PDF do cartão (A4)</button></div>
+ <img id="prev" alt="Prévia da folha A4" style="width:100%;border:1px solid #8886" hidden>
  <div class="row"><button id="join" class="s" hidden>Frente e verso em 1 imagem</button><button id="clear" class="s">Novo documento</button></div>
 </div>
 </section>
@@ -33,7 +35,7 @@ canvas{display:block;max-width:100%;margin:auto;touch-action:none}[hidden]{displ
 <p>Arraste os 4 pontos até os cantos do documento.</p>
 <canvas id="cv"></canvas>
 <div class="row"><button class="s" id="rot">Girar</button><button class="s" id="auto">Detectar bordas</button><button class="s" id="full">Foto inteira</button></div>
-<div class="row" id="filters"><button class="s" data-f="orig">Original</button><button class="s" data-f="magic">Realçado</button><button class="s" data-f="gray">Cinza</button><button class="s" data-f="bw">P&amp;B</button></div>
+<div class="row" id="filters"><button class="s" data-f="orig">Original</button><button class="s" data-f="magic">Realçado</button><button class="s" data-f="gray">Cinza</button><button class="s" data-f="beauty">Embelezar</button><button class="s" data-f="bw">P&amp;B</button></div>
 <div class="row"><button class="s" id="cancel">Cancelar</button><button id="ok">Salvar digitalização</button></div>
 </section>
 <input type="file" id="fc" accept="image/*" capture="environment" hidden>
