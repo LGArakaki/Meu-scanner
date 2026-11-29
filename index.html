@@ -39,6 +39,7 @@ dialog{border:0;border-radius:24px;background:var(--card);color:var(--tx);width:
 input,select{display:block;width:100%;font:inherit;padding:12px;margin:6px 0 12px;border-radius:14px;border:1px solid #8886;background:var(--card);color:var(--tx)}
 #chips{display:flex;gap:8px;overflow-x:auto;padding:4px 2px}#chips button{flex:none;padding:8px 14px}
 .pg b{overflow-wrap:anywhere}
+#scv{width:100%;background:#fff;border:2px dashed #888;border-radius:14px}dialog{max-height:92vh}#pNum{text-align:center;align-self:center}
 </style></head><body><main>
 <header><h1>Meu Scanner</h1><span>Digitalize, guarde e compartilhe</span></header>
 
@@ -67,6 +68,23 @@ input,select{display:block;width:100%;font:inherit;padding:12px;margin:6px 0 12p
 <dialog id="dlgSend"><form method="dialog"><b id="sName"></b><p id="sStatus" role="status"></p><div class="row"><button type="button" id="sPdf">Enviar PDF</button><button type="button" id="sDown" class="s">Baixar PDF</button></div><div class="row"><button type="button" id="sImg" class="s">Enviar imagens</button><button class="s">Fechar</button></div></form></dialog>
 
 <dialog id="dlgPass"><form method="dialog"><b id="passTitle"></b><p id="passHelp"></p><label>Senha<input type="password" id="pass1" autocomplete="off"></label><label id="pass2Box">Repita a senha<input type="password" id="pass2" autocomplete="off"></label><p id="passMsg" role="alert"></p><div class="row"><button type="button" class="s" id="passNo">Cancelar</button><button id="passOk">Continuar</button></div></form></dialog>
+
+<section id="prep" hidden>
+<div class="row"><button class="s" id="pPrev">Anterior</button><span id="pNum"></span><button class="s" id="pNext">Próxima</button></div>
+<canvas id="pcv"></canvas>
+<p>Toque em um item e arraste. A tarja cobre a área na cópia.</p>
+<div class="row"><button id="addSig">Assinatura</button><button id="addDate" class="s">Data</button><button id="addBar" class="s">Tarja</button></div>
+<div id="selBox" hidden><label>Largura<input type="range" id="selW" min="3" max="100"></label><label id="hBox">Altura da tarja<input type="range" id="selH" min="1" max="50"></label><button class="s" id="selDel">Remover item</button></div>
+<label>Marca d’água (todas as páginas)<input id="wm" maxlength="60" placeholder="Cópia apenas para abertura de conta"></label>
+<div class="row"><button class="s" id="pCancel">Cancelar</button><button id="pSave">Salvar cópia</button></div>
+</section>
+<dialog id="dlgSig"><b>Assinatura ou carimbo</b>
+<p>Desenhe com o dedo ou importe uma foto em papel branco.</p><canvas id="scv" width="600" height="260"></canvas>
+<div class="row"><button class="s" id="sClear">Limpar</button><button class="s" id="sPhoto">Importar foto</button></div><input type="file" id="sFile" accept="image/*" hidden>
+<label>Senha da assinatura (8 ou mais, para guardar ou abrir)<input type="password" id="sPass" autocomplete="off"></label><p id="sMsg" role="alert"></p>
+<div class="row"><button id="sUse">Usar sem guardar</button><button id="sKeep">Guardar e usar</button></div>
+<div class="row"><button class="s" id="sLoad">Abrir guardada</button><button class="s" id="sErase">Apagar guardada</button></div>
+<div class="row"><button class="s" id="sClose">Fechar</button></div></dialog>
 
 <section id="camera" hidden>
 <p id="camTitle" role="status"></p>

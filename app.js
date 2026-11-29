@@ -357,7 +357,7 @@ function paint(){
     const info=document.createElement('small');info.style.display='block';info.textContent=`${catOf(r)}, ${dataBR(r.session)}`;
     const row=document.createElement('div');row.className='row';
     const add=(txt,f)=>{const b=document.createElement('button');b.className='s';b.textContent=txt;b.onclick=f;row.append(b)};
-    add('Enviar',()=>openSend(r));add('Editar',()=>edit(r.id));
+    add('Enviar',()=>openSend(r));add('Preparar',()=>openPrep(r));add('Editar',()=>edit(r.id));
     add('Abrir',()=>{
       docs[r.mode].forEach(p=>p&&URL.revokeObjectURL(p.url));
       docs[r.mode]=r.pages.map(b=>b?{blob:b,url:URL.createObjectURL(b)}:undefined);
@@ -436,3 +436,100 @@ function tab(lib){
 $('tabScan').onclick=()=>tab(false);$('tabDocs').onclick=()=>tab(true);
 $('fab').onclick=()=>{tab(false);$('cam').click()};
 render();
+
+// ===== Preparar para envio: tudo é aplicado em uma cópia; o original não muda =====
+let P=null, sel=null, move=null;
+const load=b=>createImageBitmap(b);
+async function openPrep(r){
+  const pages=[];
+  for(const b of r.pages)if(b)pages.push({img:await load(b),items:[]});
+  P={r,pages,n:0};sel=null;$('wm').value='';$('lib').hidden=true;$('home').hidden=true;$('prep').hidden=false;paintPrep();scrollTo(0,0);
+}
+function closePrep(){P.pages.forEach(p=>p.img.close());P=null;$('prep').hidden=true;tab(true)}
+function compose(c,pg,marca){
+  const{img,items}=pg, W=img.width, H=img.height;c.width=W;c.height=H;
+  const x=c.getContext('2d');x.drawImage(img,0,0);
+  for(const it of items){if(it.img)x.drawImage(it.img,it.x,it.y,it.w,it.h);else{x.fillStyle='#000';x.fillRect(it.x,it.y,it.w,it.h)}}
+  const t=$('wm').value.trim();
+  if(t){
+    x.save();const f=Math.round(Math.min(W,H)/18);x.font=`bold ${f}px sans-serif`;x.fillStyle='rgba(190,20,60,.3)';
+    x.translate(W/2,H/2);x.rotate(-Math.PI/6);const d=Math.hypot(W,H)/2, passo=x.measureText(t).width+f*3;
+    for(let y=-d,l=0;y<d;y+=f*4,l++)for(let a=-d-(l%2)*passo/2;a<d;a+=passo)x.fillText(t,a,y);
+    x.restore();
+  }
+  if(marca&&sel){x.strokeStyle='#ff4f81';x.lineWidth=Math.max(3,W/200);x.strokeRect(sel.x,sel.y,sel.w,sel.h)}
+}
+function paintPrep(){
+  const pg=P.pages[P.n], c=$('pcv');compose(c,pg,true);
+  c.style.width=`min(100%,${60*c.width/c.height}vh)`;
+  $('pNum').textContent=`Página ${P.n+1} de ${P.pages.length}`;$('pPrev').disabled=!P.n;$('pNext').disabled=P.n===P.pages.length-1;
+  $('selBox').hidden=!sel;
+  if(sel){$('hBox').hidden=!!sel.img;$('selW').value=sel.w/c.width*100;$('selH').value=sel.h/c.height*100}
+}
+function addItem(img,fw){
+  const pg=P.pages[P.n], W=pg.img.width, H=pg.img.height, w=W*fw, h=img?w*img.height/img.width:H*.04;
+  sel={img,w,h,x:(W-w)/2,y:(H-h)/2};pg.items.push(sel);paintPrep();
+}
+const at=e=>{const c=$('pcv'),r=c.getBoundingClientRect();return[(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]};
+$('pcv').onpointerdown=e=>{const[a,b]=at(e), m=$('pcv').width*.025;
+  sel=[...P.pages[P.n].items].reverse().find(i=>a>=i.x-m&&a<=i.x+i.w+m&&b>=i.y-m&&b<=i.y+i.h+m)||null;
+  move=sel&&[a-sel.x,b-sel.y];if(sel)$('pcv').setPointerCapture(e.pointerId);paintPrep()};
+$('pcv').onpointermove=e=>{if(!move)return;const[a,b]=at(e);sel.x=a-move[0];sel.y=b-move[1];compose($('pcv'),P.pages[P.n],true)};
+$('pcv').onpointerup=$('pcv').onpointercancel=()=>move=null;
+$('selW').oninput=e=>{const w=$('pcv').width*e.target.value/100;if(sel.img)sel.h*=w/sel.w;sel.w=w;compose($('pcv'),P.pages[P.n],true)};
+$('selH').oninput=e=>{sel.h=$('pcv').height*e.target.value/100;compose($('pcv'),P.pages[P.n],true)};
+$('selDel').onclick=()=>{const a=P.pages[P.n].items;a.splice(a.indexOf(sel),1);sel=null;paintPrep()};
+$('pPrev').onclick=()=>{P.n--;sel=null;paintPrep()};$('pNext').onclick=()=>{P.n++;sel=null;paintPrep()};
+$('wm').oninput=paintPrep;$('addBar').onclick=()=>addItem(null,.4);
+$('addDate').onclick=()=>{const t=new Date().toLocaleDateString('pt-BR'), c=mk(360,70), x=c.getContext('2d');x.font='52px sans-serif';x.fillStyle='#111';x.textAlign='center';x.textBaseline='middle';x.fillText(t,180,35);addItem(c,.25)};
+$('pCancel').onclick=closePrep;
+$('pSave').onclick=async()=>{
+  if(!$('wm').value.trim()&&!P.pages.some(p=>p.items.length)){alert('Adicione um item ou uma marca d’água antes de salvar.');return}
+  $('pSave').disabled=true;
+  try{
+    const out=[];for(const pg of P.pages){const c=mk(1,1);compose(c,pg,false);out.push(await new Promise(r=>c.toBlob(r,'image/jpeg',.92)))}
+    let session=stamp();while(await getRec(P.r.mode+'_'+session))session+='1';
+    let i=0;const pages=Array.from(P.r.pages,b=>b?out[i++]:null);
+    await tx('readwrite',s=>s.add({id:P.r.mode+'_'+session,mode:P.r.mode,session,pages,name:nameOf(P.r)+' (para envio)',cat:catOf(P.r)}));
+    $('busca').value='';cat='Todos';closePrep();
+  }catch(e){alert('Não consegui salvar a cópia.')}
+  $('pSave').disabled=false;
+};
+// ----- assinatura -----
+const sc=$('scv'), sx=sc.getContext('2d');let ink=null, temTraco=false;
+const limpa=()=>{sx.clearRect(0,0,sc.width,sc.height);temTraco=false};
+const sp=e=>{const r=sc.getBoundingClientRect();return[(e.clientX-r.left)*sc.width/r.width,(e.clientY-r.top)*sc.height/r.height]};
+sc.style.touchAction='none';
+sc.onpointerdown=e=>{ink=sp(e);sc.setPointerCapture(e.pointerId)};
+sc.onpointermove=e=>{if(!ink)return;const p=sp(e);sx.strokeStyle='#10206b';sx.lineWidth=5;sx.lineCap='round';sx.beginPath();sx.moveTo(...ink);sx.lineTo(...p);sx.stroke();ink=p;temTraco=true};
+sc.onpointerup=sc.onpointercancel=()=>ink=null;
+// foto: o papel claro vira transparente e a cor da tinta é mantida
+$('sFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const i=await load(f), k=Math.min(sc.width/i.width,sc.height/i.height);limpa();sx.drawImage(i,(sc.width-i.width*k)/2,(sc.height-i.height*k)/2,i.width*k,i.height*k);i.close();
+    const o=sx.getImageData(0,0,sc.width,sc.height), d=o.data, L=j=>(d[j]*3+d[j+1]*6+d[j+2])/10, v=[];
+    for(let j=0;j<d.length;j+=4)if(d[j+3])v.push(L(j));v.sort((a,b)=>a-b);const papel=v[v.length*.7|0];
+    for(let j=0;j<d.length;j+=4)d[j+3]=Math.min(d[j+3],Math.max(0,(papel-25-L(j))*6));
+    sx.putImageData(o,0,0);temTraco=true}catch(err){$('sMsg').textContent='Não consegui abrir a foto.'}};
+// recorta só a área com tinta
+function recorte(){
+  const d=sx.getImageData(0,0,sc.width,sc.height).data;let a=sc.width,b=sc.height,c=-1,e=-1;
+  for(let y=0;y<sc.height;y++)for(let x=0;x<sc.width;x++)if(d[(y*sc.width+x)*4+3]>30){a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);e=Math.max(e,y)}
+  if(!temTraco||c<0)return null;const o=mk(c-a+1,e-b+1);o.getContext('2d').drawImage(sc,-a,-b);return o;
+}
+function fecharSig(){$('dlgSig').close();limpa();$('sPass').value=''}
+const usar=img=>{fecharSig();addItem(img,.3)};
+const aviso=t=>$('sMsg').textContent=t;
+$('addSig').onclick=()=>{limpa();aviso(store.get('assinatura')?'Há uma assinatura guardada. Digite a senha e toque em Abrir guardada.':'');$('dlgSig').showModal()};
+$('sClear').onclick=limpa;$('sPhoto').onclick=()=>$('sFile').click();$('sClose').onclick=fecharSig;
+$('sUse').onclick=()=>{const c=recorte();c?usar(c):aviso('Desenhe ou importe a assinatura.')};
+$('sKeep').onclick=async()=>{const c=recorte(), s=$('sPass').value;
+  if(!c)return aviso('Desenhe ou importe a assinatura.');if(s.length<8)return aviso('A senha precisa de 8 caracteres ou mais.');
+  if(store.get('assinatura')&&!confirm('Substituir a assinatura guardada?'))return;
+  try{const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12));
+    const dados=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await chave(s,salt),te.encode(c.toDataURL())));
+    localStorage.setItem('assinatura',JSON.stringify([[...salt],[...iv],[...dados]]));usar(c)}catch(e){aviso('Não consegui guardar.')}};
+$('sLoad').onclick=async()=>{const g=store.get('assinatura');if(!g)return aviso('Não há assinatura guardada.');
+  try{const[salt,iv,dados]=JSON.parse(g).map(a=>new Uint8Array(a));
+    const url=td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv},await chave($('sPass').value,salt),dados));
+    const i=new Image();i.src=url;await i.decode();usar(i)}catch(e){aviso('Senha incorreta ou assinatura danificada.')}};
+$('sErase').onclick=()=>{if(confirm('Apagar a assinatura guardada?')){try{localStorage.removeItem('assinatura')}catch(e){}aviso('Assinatura apagada.')}};
