@@ -41,6 +41,7 @@ input,select{display:block;width:100%;font:inherit;padding:12px;margin:6px 0 12p
 .pg b{overflow-wrap:anywhere}
 #scv{width:100%;background:#fff;border:2px dashed #888;border-radius:14px}dialog{max-height:92vh}#pNum{text-align:center;align-self:center}
 body.locked main{visibility:hidden}#venc{border:2px solid var(--ln);margin-top:12px;padding:12px}.alerta{color:#e0245e;font-weight:700}
+textarea{display:block;width:100%;font:inherit;padding:10px;border-radius:14px;border:1px solid #8886;background:var(--card);color:var(--tx)}
 </style></head><body class="locked"><main>
 <header><h1>Meu Scanner</h1><span>Digitalize, guarde e compartilhe</span></header>
 
@@ -62,7 +63,7 @@ body.locked main{visibility:hidden}#venc{border:2px solid var(--ln);margin-top:1
 </div>
 </section>
 
-<section id="lib" hidden><h2>Documentos</h2><input id="busca" type="search" placeholder="Buscar pelo nome" aria-label="Buscar pelo nome"><div id="chips"></div><div class="grid" id="docs"></div>
+<section id="lib" hidden><h2>Documentos</h2><input id="busca" type="search" placeholder="Buscar por nome ou texto" aria-label="Buscar por nome ou texto"><div id="chips"></div><div class="grid" id="docs"></div>
 <div class="pg"><b>Backup</b><p id="bkStatus" role="status"></p><div class="row"><button id="bkMake">Fazer backup</button><button id="bkLoad" class="s">Restaurar backup</button></div><label>Lembrar de fazer backup<select id="bkDays"><option value="1">Todo dia</option><option value="7">A cada 7 dias</option></select></label><input type="file" id="bkFile" hidden></div>
 <div class="pg"><b>Bloqueio por PIN</b><p id="pinInfo"></p><div class="row"><button id="pinSet">Ativar PIN</button><button id="pinOff" class="s" hidden>Desativar</button></div></div>
 <dialog id="dlgPin"><form method="dialog"><b id="pinTitle"></b><p>Sem o PIN não há como entrar, e ele não pode ser recuperado. Faça um backup antes.</p><label id="oldBox">PIN atual<input type="password" inputmode="numeric" maxlength="6" id="pinOld" autocomplete="off"></label><div id="newBox"><label>Novo PIN (6 números)<input type="password" inputmode="numeric" maxlength="6" id="pinNew" autocomplete="off"></label><label>Repita o novo PIN<input type="password" inputmode="numeric" maxlength="6" id="pinRep" autocomplete="off"></label></div><p id="pinMsg" role="alert"></p><div class="row"><button type="button" class="s" id="pinNo">Cancelar</button><button type="button" id="pinOk">Confirmar</button></div></form></dialog></section>
@@ -89,6 +90,13 @@ body.locked main{visibility:hidden}#venc{border:2px solid var(--ln);margin-top:1
 <div class="row"><button id="sUse">Usar sem guardar</button><button id="sKeep">Guardar e usar</button></div>
 <div class="row"><button class="s" id="sLoad">Abrir guardada</button><button class="s" id="sErase">Apagar guardada</button></div>
 <div class="row"><button class="s" id="sClose">Fechar</button></div></dialog>
+
+<dialog id="dlgOcr"><b id="oName"></b>
+<label>Idioma do documento<select id="oLang"><option value="por">Português</option><option value="jpn">Japonês</option><option value="eng">Inglês</option><option value="jpn+eng">Japonês e inglês</option><option value="por+eng">Português e inglês</option></select></label>
+<div class="row"><button id="oRead">Ler texto</button></div><p id="oMsg" role="status"></p>
+<label>Texto (confira e corrija)<textarea id="oText" rows="9"></textarea></label>
+<div class="row"><button class="s" id="oCopy">Copiar</button><button class="s" id="oTxt">Baixar .txt</button></div>
+<div class="row"><button class="s" id="oClose">Fechar</button><button id="oSave">Salvar texto</button></div></dialog>
 
 <section id="camera" hidden>
 <p id="camTitle" role="status"></p>

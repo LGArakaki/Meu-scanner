@@ -296,7 +296,7 @@ dbp.catch(()=>{});
 async function tx(modo,fn){const db=await dbp;return new Promise((ok,no)=>{const t=db.transaction('docs',modo),r=fn(t.objectStore('docs'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)})}
 async function persist(){
   const m=mode, L=docs[m];ses[m]??=stamp();const session=ses[m], id=m+'_'+session, pages=Array.from(L,p=>p?p.blob:null);
-  try{const old=await tx('readonly',s=>s.get(id));await tx('readwrite',s=>pages.some(Boolean)?s.put({...old,id,mode:m,session,pages}):s.delete(id));navigator.storage?.persist?.();remind()}
+  try{const old=await tx('readonly',s=>s.get(id));await tx('readwrite',s=>pages.some(Boolean)?s.put({...old,id,mode:m,session,pages,texto:''}):s.delete(id));navigator.storage?.persist?.();remind()}
   catch(e){alert('Não consegui guardar em Documentos. Baixe as imagens antes de fechar.')}
 }
 const NOMES={a4:'Folha A4',a5:'Folha A5',card:'Cartão'};
@@ -356,7 +356,7 @@ function paint(){
   const cs=['Todos',...categories()];if(!cs.includes(cat))cat='Todos';
   $('chips').replaceChildren(...cs.map(c=>{const b=document.createElement('button');b.className='s';b.textContent=c;b.setAttribute('aria-pressed',c===cat);b.onclick=()=>{cat=c;paint()};return b}));
   const plain=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(), q=plain($('busca').value);
-  const found=allDocs.filter(r=>(cat==='Todos'||catOf(r)===cat)&&plain(nameOf(r)).includes(q));
+  const found=allDocs.filter(r=>(cat==='Todos'||catOf(r)===cat)&&(plain(nameOf(r)).includes(q)||plain(r.texto||'').replace(/\s/g,'').includes(q.replace(/\s/g,''))));
   if(!found.length)box.textContent=allDocs.length?'Nenhum documento encontrado. Mude a busca ou a categoria.':'Nada aqui ainda. Digitalize algo e ele aparece nesta aba.';
   for(const r of found){
     const el=document.createElement('div');el.className='pg';
@@ -366,7 +366,7 @@ function paint(){
     const info=document.createElement('small');info.style.display='block';info.textContent=`${catOf(r)}, ${dataBR(r.session)}`;
     const row=document.createElement('div');row.className='row';
     const add=(txt,f)=>{const b=document.createElement('button');b.className='s';b.textContent=txt;b.onclick=f;row.append(b)};
-    add('Enviar',()=>openSend(r));add('Preparar',()=>openPrep(r));add('Editar',()=>edit(r.id));
+    add('Enviar',()=>openSend(r));add('Preparar',()=>openPrep(r));add('Texto',()=>openOcr(r.id));add('Editar',()=>edit(r.id));
     add('Abrir',()=>{
       docs[r.mode].forEach(p=>p&&URL.revokeObjectURL(p.url));
       docs[r.mode]=r.pages.map(b=>b?{blob:b,url:URL.createObjectURL(b)}:undefined);
@@ -600,3 +600,39 @@ $('pinOk').onclick=async()=>{
   $('pinOk').disabled=false;
 };
 pinUI();pinData()?trava():libera();
+
+// ===== Leitura de texto (OCR) com Tesseract.js, carregado só quando usado =====
+const OCR_SRC='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+let ocrRec=null, ocrJob=0, ocrWorker=null;
+function carregaOcr(){
+  if(window.Tesseract)return Promise.resolve();
+  return new Promise((ok,no)=>{const s=document.createElement('script');s.src=OCR_SRC;s.crossOrigin='anonymous';s.onload=ok;s.onerror=()=>{s.remove();no(Error('rede'))};document.head.append(s)});
+}
+function paraOcr(){ocrJob++;ocrWorker?.terminate();ocrWorker=null;$('oRead').disabled=$('oSave').disabled=false}
+async function openOcr(id){
+  const r=await getRec(id);if(!r)return;paraOcr();ocrRec=r;
+  $('oName').textContent=nameOf(r);$('oText').value=r.texto||'';$('oMsg').textContent=r.texto?'Texto salvo.':'Escolha o idioma e toque em Ler texto. Na primeira vez, é preciso internet.';$('dlgOcr').showModal();
+}
+$('oRead').onclick=async()=>{
+  if($('oText').value&&!confirm('Substituir o texto atual por uma nova leitura?'))return;
+  const job=++ocrJob, pages=ocrRec.pages.filter(Boolean);let n=0;
+  $('oRead').disabled=$('oSave').disabled=true;$('oMsg').textContent='Carregando o leitor…';
+  try{
+    await carregaOcr();if(job!==ocrJob)return;
+    const w=await Tesseract.createWorker($('oLang').value,1,{logger:m=>{if(job===ocrJob&&m.status==='recognizing text')$('oMsg').textContent=`Lendo página ${n+1} de ${pages.length}: ${Math.round(m.progress*100)}%`}});
+    if(job!==ocrJob){w.terminate();return}
+    ocrWorker=w;const out=[];
+    for(;n<pages.length;n++){const{data}=await w.recognize(pages[n]);if(job!==ocrJob)return;out.push(data.text.trim())}
+    const achou=out.some(Boolean);
+    $('oText').value=achou?out.map((t,i)=>out.length>1?`--- Página ${i+1} ---\n${t}`:t).join('\n\n'):'';
+    $('oMsg').textContent=achou?'Leitura concluída. Confira o texto e toque em Salvar texto.':'Não encontrei texto. Confira o idioma e a nitidez.';
+    paraOcr();
+  }catch(e){if(job===ocrJob){paraOcr();$('oMsg').textContent='Não consegui ler. Verifique a internet e tente de novo.'}}
+};
+$('oCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('oText').value);$('oMsg').textContent='Texto copiado.'}catch(e){$('oText').select();$('oMsg').textContent='Texto selecionado. Use a opção Copiar do celular.'}};
+$('oTxt').onclick=()=>{if($('oText').value)download(new File([$('oText').value],(safe(nameOf(ocrRec))||'texto')+'.txt',{type:'text/plain'}))};
+$('oSave').onclick=async()=>{
+  try{const r=await getRec(ocrRec.id);await tx('readwrite',s=>s.put({...r,texto:$('oText').value}));$('oMsg').textContent='Texto salvo. Já pode ser encontrado pela busca.';showDocs()}
+  catch(e){$('oMsg').textContent='Não consegui salvar o texto.'}
+};
+$('oClose').onclick=()=>$('dlgOcr').close();$('dlgOcr').onclose=paraOcr;
