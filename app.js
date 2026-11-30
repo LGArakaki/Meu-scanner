@@ -222,13 +222,18 @@ async function makePdf(pgs){
   return new Blob(parts,{type:'application/pdf'});
 }
 // Cartão: frente e verso numa folha única. A4/A5: uma página por folha.
-async function docPdf(m,blobs){
-  if(m==='card'){const c=await sheet(blobs.slice(0,2));return makePdf([{blob:await new Promise(r=>c.toBlob(r,'image/jpeg',.95)),w:c.width,h:c.height,pw:595.28,ph:841.89}])}
+async function reduz(src,max,q){
+  const k=Math.min(1,max/Math.max(src.width,src.height)), c=mk(Math.round(src.width*k),Math.round(src.height*k));
+  c.getContext('2d').drawImage(src,0,0,c.width,c.height);
+  return{blob:await new Promise(r=>c.toBlob(r,'image/jpeg',q)),w:c.width,h:c.height};
+}
+async function docPdf(m,blobs,small){
+  if(m==='card'){const c=await sheet(blobs.slice(0,2));return makePdf([{...await reduz(c,small?1754:3508,small?.75:.95),pw:595.28,ph:841.89}])}
   const pgs=[];
   for(const blob of blobs){
     const i=await createImageBitmap(blob);let[pw,ph]=m==='a4'?[595.28,841.89]:[419.53,595.28];
     if(i.width>i.height)[pw,ph]=[ph,pw];
-    pgs.push({blob,w:i.width,h:i.height,pw,ph});i.close();
+    pgs.push({...(small?await reduz(i,1240,.7):{blob,w:i.width,h:i.height}),pw,ph});i.close();
   }
   return makePdf(pgs);
 }
@@ -307,7 +312,7 @@ async function fileName(){let r;try{r=await getRec(curId())}catch(e){}return r?.
 function categories(){let mine=[];try{mine=JSON.parse(localStorage.getItem('cats'))||[]}catch(e){}return[...new Set([...BASE,...mine,...allDocs.map(catOf)])]}
 async function edit(id){
   const r=await getRec(id);if(!r)return;allDocs=await tx('readonly',s=>s.getAll());
-  $('eName').value=nameOf(r);$('eNew').value='';
+  $('eName').value=nameOf(r);$('eVal').value=r.val||'';$('eNew').value='';
   $('eCat').replaceChildren(...categories().map(c=>new Option(c,c)));$('eCat').value=catOf(r);
   const d=$('dlgEdit');d.returnValue='';
   d.onclose=async()=>{
@@ -315,7 +320,7 @@ async function edit(id){
     let c=$('eNew').value.trim()||$('eCat').value;
     c=categories().find(x=>x.toLowerCase()===c.toLowerCase())||c;
     if(!BASE.includes(c))try{localStorage.setItem('cats',JSON.stringify([...new Set([...categories(),c])]))}catch(e){}
-    try{await tx('readwrite',s=>s.put({...r,name:$('eName').value.trim(),cat:c}))}catch(e){alert('Não consegui salvar o nome.')}
+    try{await tx('readwrite',s=>s.put({...r,name:$('eName').value.trim(),cat:c,val:$('eVal').value}));remind()}catch(e){alert('Não consegui salvar o nome.')}
     if(!$('lib').hidden)showDocs();
   };
   d.showModal();
@@ -323,18 +328,22 @@ async function edit(id){
 let sendId=0;
 // Prepara o PDF antes do toque em enviar: o navegador exige que o envio venha direto do toque
 async function openSend(r){
-  const id=++sendId, blobs=r.pages.filter(Boolean), base=safe(nameOf(r))||r.id;
-  $('sName').textContent=nameOf(r);$('sStatus').textContent='Preparando o PDF…';$('sPdf').disabled=$('sDown').disabled=true;
+  let id=++sendId;const blobs=r.pages.filter(Boolean), base=safe(nameOf(r))||r.id;
+  $('sName').textContent=nameOf(r);$('sSize').value='best';
   const imgs=blobs.map((b,i)=>new File([b],`${base}_${i+1}.jpg`,{type:'image/jpeg'}));
   const send=async f=>{if(!navigator.canShare?.({files:f})){$('sStatus').textContent='Este navegador não compartilha esses arquivos. Use "Baixar PDF".';return}
     try{await navigator.share({files:f})}catch(e){if(e.name!=='AbortError')$('sStatus').textContent='Não deu para enviar. Tente "Baixar PDF".'}};
   $('sImg').onclick=()=>send(imgs);$('dlgSend').showModal();
+  const build=async()=>{
+  id=++sendId;$('sStatus').textContent='Preparando o PDF…';$('sPdf').disabled=$('sDown').disabled=true;
   try{
-    const pdf=new File([await docPdf(r.mode,blobs)],base+'.pdf',{type:'application/pdf'});
+    const pdf=new File([await docPdf(r.mode,blobs,$('sSize').value==='small')],base+'.pdf',{type:'application/pdf'});
     if(id!==sendId)return;
-    $('sStatus').textContent='PDF pronto.';$('sPdf').disabled=$('sDown').disabled=false;
+    $('sStatus').textContent=`PDF pronto: ${pdf.size<1e6?Math.ceil(pdf.size/1e3)+' KB':(pdf.size/1e6).toFixed(1)+' MB'}.`;$('sPdf').disabled=$('sDown').disabled=false;
     $('sPdf').onclick=()=>send([pdf]);$('sDown').onclick=()=>download(pdf);
   }catch(e){if(id===sendId)$('sStatus').textContent='Não consegui criar o PDF.'}
+  };
+  $('sSize').onchange=build;build();
 }
 $('info').onclick=()=>edit(curId());
 $('send').onclick=async()=>{const r=await getRec(curId()).catch(()=>null);openSend({...r,id:curId(),mode,session:ses[mode]||stamp(),pages:used().map(p=>p?.blob)})};
@@ -365,7 +374,9 @@ function paint(){
     add('Excluir',async()=>{if(!confirm('Excluir este documento do aparelho?'))return;
       await tx('readwrite',st=>st.delete(r.id));
       if(ses[r.mode]===r.session){docs[r.mode]=[];delete ses[r.mode]}showDocs()});
-    el.append(img,t,info,row);box.append(el);
+    const v=document.createElement('small');v.style.display='block';
+    if(r.val){const d=diasPara(r.val);v.textContent=textoVal(r.val);if(d<=30)v.className='alerta'}
+    el.append(img,t,info,v,row);box.append(el);
   }
 }
 $('busca').oninput=paint;
@@ -415,8 +426,15 @@ async function restore(file,senha){
   await showDocs();
   return `${novos.length} documento(s) restaurado(s). ${regs.length-novos.length} já estavam no aparelho e foram mantidos.`;
 }
+const diasPara=v=>{const[a,m,d]=v.split('-').map(Number), h=new Date();return Math.round((Date.UTC(a,m-1,d)-Date.UTC(h.getFullYear(),h.getMonth(),h.getDate()))/864e5)};
+const textoVal=v=>{const d=diasPara(v), br=v.split('-').reverse().join('/');return d<0?`Vencido em ${br}`:d===0?'Vence hoje':d<=30?`Vence em ${d} dia(s), ${br}`:`Válido até ${br}`};
+function avisoValidade(all){
+  const lista=all.filter(r=>r.val&&diasPara(r.val)<=30).sort((a,b)=>a.val.localeCompare(b.val));
+  $('venc').hidden=!lista.length;
+  $('venc').replaceChildren(...lista.map(r=>{const b=document.createElement('button');b.className='s';b.style.cssText='display:block;width:100%;margin:4px 0';b.textContent=`${nameOf(r)}: ${textoVal(r.val)}`;b.onclick=()=>edit(r.id);return b}));
+}
 async function remind(){
-  let total=0;try{total=await tx('readonly',s=>s.count())}catch(e){}
+  let total=0;try{const all=await tx('readonly',s=>s.getAll());total=all.length;avisoValidade(all)}catch(e){}
   const dias=+(store.get('diasBackup')||1), ult=+store.get('ultimoBackup');
   $('bkDays').value=dias;
   $('remind').hidden=!(total&&(!ult||Date.now()-ult>=dias*864e5));
@@ -533,3 +551,52 @@ $('sLoad').onclick=async()=>{const g=store.get('assinatura');if(!g)return aviso(
     const url=td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv},await chave($('sPass').value,salt),dados));
     const i=new Image();i.src=url;await i.decode();usar(i)}catch(e){aviso('Senha incorreta ou assinatura danificada.')}};
 $('sErase').onclick=()=>{if(confirm('Apagar a assinatura guardada?')){try{localStorage.removeItem('assinatura')}catch(e){}aviso('Assinatura apagada.')}};
+
+// ===== Bloqueio por PIN (bloqueia a tela; não criptografa os documentos) =====
+const pinData=()=>{try{return JSON.parse(store.get('pin'))}catch(e){return null}};
+async function hashPin(pin,salt){
+  const k=await crypto.subtle.importKey('raw',te.encode(pin),'PBKDF2',false,['deriveBits']);
+  return Array.from(new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt:new Uint8Array(salt),iterations:310000,hash:'SHA-256'},k,256))).join();
+}
+// limita tentativas: após 5 erros, espera 30 segundos
+async function confere(pin){
+  const espera=+store.get('pinEspera')-Date.now();
+  if(espera>0)throw Error(`Aguarde ${Math.ceil(espera/1000)} segundos.`);
+  const p=pinData();
+  if(await hashPin(pin,p.salt)===p.hash){store.set('pinErros',0);return}
+  const n=+store.get('pinErros')+1;store.set('pinErros',n>=5?0:n);if(n>=5)store.set('pinEspera',Date.now()+30000);
+  throw Error('PIN incorreto.');
+}
+let travado=false, saiu=0;
+function trava(){travado=true;document.body.classList.add('locked');$('lockPin').value=$('lockMsg').textContent='';if(!$('lock').open)$('lock').showModal()}
+function libera(){travado=false;document.body.classList.remove('locked');if($('lock').open)$('lock').close()}
+$('lock').oncancel=e=>e.preventDefault();
+$('lock').onclose=()=>{if(travado)$('lock').showModal()};
+$('lockOk').onclick=async()=>{try{await confere($('lockPin').value);libera()}catch(e){$('lockMsg').textContent=e.message;$('lockPin').value=''}};
+$('lockPin').onkeydown=e=>{if(e.key==='Enter')$('lockOk').click()};
+document.addEventListener('visibilitychange',()=>{
+  if(!pinData())return;
+  if(document.hidden){saiu=Date.now();document.body.classList.add('locked')}
+  else if(travado||Date.now()-saiu>30000)trava();else document.body.classList.remove('locked');
+});
+function pinUI(){const tem=!!pinData();$('pinSet').textContent=tem?'Trocar PIN':'Ativar PIN';$('pinOff').hidden=!tem;$('pinInfo').textContent=tem?'Ativado.':'Desativado.'}
+let desligar=false;
+function abrePin(off){
+  desligar=off;$('pinTitle').textContent=off?'Desativar PIN':pinData()?'Trocar PIN':'Ativar PIN';
+  $('oldBox').hidden=!pinData();$('newBox').hidden=off;$('pinOld').value=$('pinNew').value=$('pinRep').value=$('pinMsg').textContent='';$('dlgPin').showModal();
+}
+$('pinSet').onclick=()=>abrePin(false);$('pinOff').onclick=()=>abrePin(true);$('pinNo').onclick=()=>$('dlgPin').close();
+$('pinOk').onclick=async()=>{
+  const novo=$('pinNew').value;
+  if(!desligar&&!/^\d{6}$/.test(novo))return $('pinMsg').textContent='O PIN precisa ter 6 números.';
+  if(!desligar&&novo!==$('pinRep').value)return $('pinMsg').textContent='Os PINs não são iguais.';
+  $('pinOk').disabled=true;
+  try{
+    if(pinData())await confere($('pinOld').value);
+    if(desligar)localStorage.removeItem('pin');
+    else{const salt=Array.from(crypto.getRandomValues(new Uint8Array(16)));localStorage.setItem('pin',JSON.stringify({salt,hash:await hashPin(novo,salt)}))}
+    $('dlgPin').close();pinUI();
+  }catch(e){$('pinMsg').textContent=e.message}
+  $('pinOk').disabled=false;
+};
+pinUI();pinData()?trava():libera();

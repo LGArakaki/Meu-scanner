@@ -40,10 +40,12 @@ input,select{display:block;width:100%;font:inherit;padding:12px;margin:6px 0 12p
 #chips{display:flex;gap:8px;overflow-x:auto;padding:4px 2px}#chips button{flex:none;padding:8px 14px}
 .pg b{overflow-wrap:anywhere}
 #scv{width:100%;background:#fff;border:2px dashed #888;border-radius:14px}dialog{max-height:92vh}#pNum{text-align:center;align-self:center}
-</style></head><body><main>
+body.locked main{visibility:hidden}#venc{border:2px solid var(--ln);margin-top:12px;padding:12px}.alerta{color:#e0245e;font-weight:700}
+</style></head><body class="locked"><main>
 <header><h1>Meu Scanner</h1><span>Digitalize, guarde e compartilhe</span></header>
 
 <section id="home">
+<div id="venc" class="pg" role="status" hidden></div>
 <div id="remind" class="pg" role="status" hidden><p id="remindText"></p><button id="remindBtn">Fazer backup</button></div>
 <p>O que você vai escanear?</p>
 <div class="row" id="modes"><button class="tile" data-m="a4"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></svg>Folha A4</button><button class="tile" data-m="a5"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></svg>Folha A5</button><button class="tile" data-m="card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM3 10h18M7 15h4"/></svg>Cartão</button></div>
@@ -61,11 +63,13 @@ input,select{display:block;width:100%;font:inherit;padding:12px;margin:6px 0 12p
 </section>
 
 <section id="lib" hidden><h2>Documentos</h2><input id="busca" type="search" placeholder="Buscar pelo nome" aria-label="Buscar pelo nome"><div id="chips"></div><div class="grid" id="docs"></div>
-<div class="pg"><b>Backup</b><p id="bkStatus" role="status"></p><div class="row"><button id="bkMake">Fazer backup</button><button id="bkLoad" class="s">Restaurar backup</button></div><label>Lembrar de fazer backup<select id="bkDays"><option value="1">Todo dia</option><option value="7">A cada 7 dias</option></select></label><input type="file" id="bkFile" hidden></div></section>
+<div class="pg"><b>Backup</b><p id="bkStatus" role="status"></p><div class="row"><button id="bkMake">Fazer backup</button><button id="bkLoad" class="s">Restaurar backup</button></div><label>Lembrar de fazer backup<select id="bkDays"><option value="1">Todo dia</option><option value="7">A cada 7 dias</option></select></label><input type="file" id="bkFile" hidden></div>
+<div class="pg"><b>Bloqueio por PIN</b><p id="pinInfo"></p><div class="row"><button id="pinSet">Ativar PIN</button><button id="pinOff" class="s" hidden>Desativar</button></div></div>
+<dialog id="dlgPin"><form method="dialog"><b id="pinTitle"></b><p>Sem o PIN não há como entrar, e ele não pode ser recuperado. Faça um backup antes.</p><label id="oldBox">PIN atual<input type="password" inputmode="numeric" maxlength="6" id="pinOld" autocomplete="off"></label><div id="newBox"><label>Novo PIN (6 números)<input type="password" inputmode="numeric" maxlength="6" id="pinNew" autocomplete="off"></label><label>Repita o novo PIN<input type="password" inputmode="numeric" maxlength="6" id="pinRep" autocomplete="off"></label></div><p id="pinMsg" role="alert"></p><div class="row"><button type="button" class="s" id="pinNo">Cancelar</button><button type="button" id="pinOk">Confirmar</button></div></form></dialog></section>
 <nav><button id="tabScan" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16"/></svg>Escanear</button><button id="fab" aria-label="Tirar foto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.500 3.500 0 1 0 .01 0"/></svg></button><button id="tabDocs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg>Documentos</button></nav>
 
-<dialog id="dlgEdit"><form method="dialog"><label>Nome<input id="eName" maxlength="60"></label><label>Categoria<select id="eCat"></select></label><label>Ou criar categoria<input id="eNew" maxlength="24" placeholder="Ex.: Trabalho"></label><div class="row"><button class="s" value="no">Cancelar</button><button value="ok">Salvar</button></div></form></dialog>
-<dialog id="dlgSend"><form method="dialog"><b id="sName"></b><p id="sStatus" role="status"></p><div class="row"><button type="button" id="sPdf">Enviar PDF</button><button type="button" id="sDown" class="s">Baixar PDF</button></div><div class="row"><button type="button" id="sImg" class="s">Enviar imagens</button><button class="s">Fechar</button></div></form></dialog>
+<dialog id="dlgEdit"><form method="dialog"><label>Nome<input id="eName" maxlength="60"></label><label>Categoria<select id="eCat"></select></label><label>Validade (opcional)<input type="date" id="eVal"></label><label>Ou criar categoria<input id="eNew" maxlength="24" placeholder="Ex.: Trabalho"></label><div class="row"><button class="s" value="no">Cancelar</button><button value="ok">Salvar</button></div></form></dialog>
+<dialog id="dlgSend"><form method="dialog"><b id="sName"></b><label>Tamanho do PDF<select id="sSize"><option value="best">Melhor qualidade</option><option value="small">Menor</option></select></label><p id="sStatus" role="status"></p><div class="row"><button type="button" id="sPdf">Enviar PDF</button><button type="button" id="sDown" class="s">Baixar PDF</button></div><div class="row"><button type="button" id="sImg" class="s">Enviar imagens</button><button class="s">Fechar</button></div></form></dialog>
 
 <dialog id="dlgPass"><form method="dialog"><b id="passTitle"></b><p id="passHelp"></p><label>Senha<input type="password" id="pass1" autocomplete="off"></label><label id="pass2Box">Repita a senha<input type="password" id="pass2" autocomplete="off"></label><p id="passMsg" role="alert"></p><div class="row"><button type="button" class="s" id="passNo">Cancelar</button><button id="passOk">Continuar</button></div></form></dialog>
 
@@ -102,4 +106,5 @@ input,select{display:block;width:100%;font:inherit;padding:12px;margin:6px 0 12p
 </section>
 <input type="file" id="fc" accept="image/*" capture="environment" hidden>
 <input type="file" id="fg" accept="image/*" multiple hidden>
-</main><script src="app.js"></script></body></html>
+</main>
+<dialog id="lock"><b>Meu Scanner bloqueado</b><label>Digite seu PIN<input type="password" inputmode="numeric" maxlength="6" id="lockPin" autocomplete="off"></label><p id="lockMsg" role="alert"></p><div class="row"><button id="lockOk">Entrar</button></div></dialog><script src="app.js"></script></body></html>
