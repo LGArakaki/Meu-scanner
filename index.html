@@ -42,33 +42,42 @@ input,select{display:block;width:100%;font:inherit;padding:12px;margin:6px 0 12p
 #scv{width:100%;background:#fff;border:2px dashed #888;border-radius:14px}dialog{max-height:92vh}#pNum{text-align:center;align-self:center}
 body.locked main{visibility:hidden}#venc{border:2px solid var(--ln);margin-top:12px;padding:12px}.alerta{color:#e0245e;font-weight:700}
 textarea{display:block;width:100%;font:inherit;padding:10px;border-radius:14px;border:1px solid #8886;background:var(--card);color:var(--tx)}
+/* minimalista */
+:root{--bg:#fafafc;--card:#fff;--tx:#1c1b22;--ac:#6c3bff;--ln:#6c3bff}
+@media(prefers-color-scheme:dark){:root{--bg:#111015;--card:#1c1b22;--tx:#eeedf3;--ac:#7c52ff}}
+button:not(.s):not(.tile){background:var(--ac)}.pg{box-shadow:none;border:1px solid #8883}
+.top{display:flex;align-items:center;gap:4px;padding-bottom:8px}.top h1,.top b{flex:1;font-size:1.35rem;overflow-wrap:anywhere}
+button.ico{background:none!important;color:var(--tx);padding:9px}.ico.on{color:var(--ac)}.ico.on svg{fill:currentColor}
+.item{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #8883}
+.item img{width:52px;height:64px;object-fit:cover;border-radius:8px;border:1px solid #8884}
+.item .txt{flex:1;min-width:0;overflow-wrap:anywhere;cursor:pointer}.item small{display:block;opacity:.7}.item .ico{padding:7px 4px}.item small.alerta{opacity:1}
+#venc,#remind{border:0;border-left:3px solid var(--ac);background:var(--card);padding:8px 12px;margin:8px 0;font-size:.9rem}#remind button{padding:6px 12px;margin-left:8px}
+#fab{position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));width:64px;height:64px;border-radius:50%;display:grid;place-items:center;padding:0;box-shadow:0 6px 18px #0005}
+#fabMenu{position:fixed;right:20px;bottom:calc(96px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;min-width:190px;z-index:2}
+#viewer{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;padding:calc(8px + env(safe-area-inset-top)) 10px calc(8px + env(safe-area-inset-bottom));z-index:3}
+#vStage{flex:1;min-height:0;display:grid;place-items:center;overflow:hidden}#vImg{width:100%;height:100%;min-height:0;object-fit:contain}#vStage{grid-template:100%/100%}
+#vNav{align-items:center;text-align:center}#dock{display:flex;justify-content:space-around;border-top:1px solid #8883;padding-top:6px}
+#dock button{background:none!important;color:var(--tx);display:flex;flex-direction:column;align-items:center;padding:6px 2px;font-size:.75rem}
+#mList button{display:block;width:100%;margin-top:8px}
+#fab{background:var(--ac)!important;border:0;margin:0;color:#fff}dialog .pg{margin-top:10px}
 </style></head><body class="locked"><main>
-<header><h1>Meu Scanner</h1><span>Digitalize, guarde e compartilhe</span></header>
+
 
 <section id="home">
-<div id="venc" class="pg" role="status" hidden></div>
-<div id="remind" class="pg" role="status" hidden><p id="remindText"></p><button id="remindBtn">Fazer backup</button></div>
-<p>O que você vai escanear?</p>
-<div class="row" id="modes"><button class="tile" data-m="a4"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></svg>Folha A4</button><button class="tile" data-m="a5"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></svg>Folha A5</button><button class="tile" data-m="card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM3 10h18M7 15h4"/></svg>Cartão</button></div>
-<div class="row" id="sides" hidden><button class="s" data-n="1">Só frente</button><button class="s" data-n="2">Frente e verso</button></div>
-<p id="hint"></p>
-<div class="grid" id="pages"></div>
-<div class="row"><button id="cam">Tirar foto</button><button id="gal" class="s">Da galeria</button></div>
-<div id="out" hidden>
- <div class="row"><button id="share">Compartilhar</button><button id="save">Baixar imagens</button></div>
- <div class="row"><button id="info">Nome e categoria</button><button id="send">Enviar PDF</button></div>
- <div class="row"><button id="pdf" hidden>PDF do cartão (A4)</button></div>
- <img id="prev" alt="Prévia da folha A4" style="width:100%;border:1px solid #8886" hidden>
- <div class="row"><button id="join" class="s" hidden>Frente e verso em 1 imagem</button><button id="clear" class="s">Novo documento</button></div>
-</div>
-</section>
+<div class="top"><h1>Meu Scanner</h1><button class="ico" id="bSearch" aria-label="Buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4a6 6 0 1 0 .01 0M15 15l5 5"/></svg></button><button class="ico" id="bCfg" aria-label="Ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4"/></svg></button></div>
+<input id="busca" type="search" placeholder="Buscar por nome ou texto" aria-label="Buscar por nome ou texto" hidden>
+<div id="chips"></div><div id="venc" role="status" hidden></div>
+<div id="remind" role="status" hidden><span id="remindText"></span><button id="remindBtn">Fazer backup</button></div>
+<div id="docs"></div>
+<div id="fabMenu" hidden></div><button id="fab" aria-label="Digitalizar" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.5 3.5 0 1 0 .01 0"/></svg></button>
+</section><i id="lib" hidden></i>
+<section id="manage" hidden><h2>Gerenciar páginas</h2><div class="row" id="sides" hidden><button class="s" data-n="1">Só frente</button><button class="s" data-n="2">Frente e verso</button></div><div class="grid" id="pages"></div>
+<div class="row"><button id="cam">Tirar foto</button><button id="gal" class="s">Da galeria</button></div><div class="row"><button id="done">Concluir</button></div></section>
+<div hidden><p id="hint"></p><div id="out"><button id="share"></button><button id="save"></button><button id="info"></button><button id="send"></button><button id="pdf"></button><img id="prev" alt=""><button id="join"></button><button id="clear"></button></div></div>
+<section id="viewer" hidden><div class="top"><button class="ico" id="vBack" aria-label="Voltar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><b id="vName"></b></div>
+<div id="vStage"><img id="vImg" alt=""></div><div class="row" id="vNav"><button class="s" id="vPrev">‹</button><span id="vNum"></span><button class="s" id="vNext">›</button></div><div id="dock"></div></section>
 
-<section id="lib" hidden><h2>Documentos</h2><input id="busca" type="search" placeholder="Buscar por nome ou texto" aria-label="Buscar por nome ou texto"><div id="chips"></div><div class="grid" id="docs"></div>
-<div class="pg"><b>Backup</b><p id="bkStatus" role="status"></p><div class="row"><button id="bkMake">Fazer backup</button><button id="bkLoad" class="s">Restaurar backup</button></div><label>Lembrar de fazer backup<select id="bkDays"><option value="1">Todo dia</option><option value="7">A cada 7 dias</option></select></label><input type="file" id="bkFile" hidden></div>
-<p style="text-align:center"><small>Versão 11</small></p>
-<div class="pg"><b>Bloqueio por PIN</b><p id="pinInfo"></p><div class="row"><button id="pinSet">Ativar PIN</button><button id="pinOff" class="s" hidden>Desativar</button></div></div>
-<dialog id="dlgPin"><form method="dialog"><b id="pinTitle"></b><p>Sem o PIN não há como entrar, e ele não pode ser recuperado. Faça um backup antes.</p><label id="oldBox">PIN atual<input type="password" inputmode="numeric" maxlength="6" id="pinOld" autocomplete="off"></label><div id="newBox"><label>Novo PIN (6 números)<input type="password" inputmode="numeric" maxlength="6" id="pinNew" autocomplete="off"></label><label>Repita o novo PIN<input type="password" inputmode="numeric" maxlength="6" id="pinRep" autocomplete="off"></label></div><p id="pinMsg" role="alert"></p><div class="row"><button type="button" class="s" id="pinNo">Cancelar</button><button type="button" id="pinOk">Confirmar</button></div></form></dialog></section>
-<nav><button id="tabScan" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16"/></svg>Escanear</button><button id="fab" aria-label="Tirar foto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.500 3.500 0 1 0 .01 0"/></svg></button><button id="tabDocs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg>Documentos</button></nav>
+
 
 <dialog id="dlgEdit"><form method="dialog"><label>Nome<input id="eName" maxlength="60"></label><label>Categoria<select id="eCat"></select></label><label>Validade (opcional)<input type="date" id="eVal"></label><label>Ou criar categoria<input id="eNew" maxlength="24" placeholder="Ex.: Trabalho"></label><div class="row"><button class="s" value="no">Cancelar</button><button value="ok">Salvar</button></div></form></dialog>
 <dialog id="dlgSend"><form method="dialog"><b id="sName"></b><label>Tamanho do PDF<select id="sSize"><option value="best">Melhor qualidade</option><option value="small">Menor</option></select></label><p id="sStatus" role="status"></p><div class="row"><button type="button" id="sPdf">Enviar PDF</button><button type="button" id="sDown" class="s">Baixar PDF</button></div><div class="row"><button type="button" id="sImg" class="s">Enviar imagens</button><button class="s">Fechar</button></div></form></dialog>
@@ -98,6 +107,13 @@ textarea{display:block;width:100%;font:inherit;padding:10px;border-radius:14px;b
 <label>Texto (confira e corrija)<textarea id="oText" rows="9"></textarea></label>
 <div class="row"><button class="s" id="oCopy">Copiar</button><button class="s" id="oTxt">Baixar .txt</button></div>
 <div class="row"><button class="s" id="oClose">Fechar</button><button id="oSave">Salvar texto</button></div></dialog>
+
+<dialog id="dlgPin"><form method="dialog"><b id="pinTitle"></b><p>Sem o PIN não há como entrar, e ele não pode ser recuperado. Faça um backup antes.</p><label id="oldBox">PIN atual<input type="password" inputmode="numeric" maxlength="6" id="pinOld" autocomplete="off"></label><div id="newBox"><label>Novo PIN (6 números)<input type="password" inputmode="numeric" maxlength="6" id="pinNew" autocomplete="off"></label><label>Repita o novo PIN<input type="password" inputmode="numeric" maxlength="6" id="pinRep" autocomplete="off"></label></div><p id="pinMsg" role="alert"></p><div class="row"><button type="button" class="s" id="pinNo">Cancelar</button><button type="button" id="pinOk">Confirmar</button></div></form></dialog>
+<dialog id="dlgCfg"><b>Ajustes</b><div class="pg"><b>Backup</b><p id="bkStatus" role="status"></p><div class="row"><button id="bkMake">Fazer backup</button><button id="bkLoad" class="s">Restaurar backup</button></div><label>Lembrar de fazer backup<select id="bkDays"><option value="1">Todo dia</option><option value="7">A cada 7 dias</option></select></label><input type="file" id="bkFile" hidden></div>
+<p style="text-align:center"><small>Versão 12</small></p>
+<div class="pg"><b>Bloqueio por PIN</b><p id="pinInfo"></p><div class="row"><button id="pinSet">Ativar PIN</button><button id="pinOff" class="s" hidden>Desativar</button></div></div>
+<div class="row"><button class="s" id="cfgClose">Fechar</button></div></dialog>
+<dialog id="dlgMenu"><b id="mName"></b><div id="mList"></div></dialog>
 
 <section id="camera" hidden>
 <p id="camTitle" role="status"></p>
