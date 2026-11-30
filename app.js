@@ -34,7 +34,7 @@ function shot(){
   c.getContext('2d').drawImage(v,box.x-mx,box.y-my,c.width,c.height,0,0,c.width,c.height);
   guide=[[mx,my],[mx+box.w,my],[mx+box.w,my+box.h],[mx,my+box.h]];
   const i=slot;closeCam();slot=i;fromCam=true;src=c;pts=guide.map(p=>[...p]);
-  $('home').hidden=true;$('edit').hidden=false;labels();draw();scrollTo(0,0);
+  $('home').hidden=true;$('edit').hidden=false;labels();draw();checaNitidez();scrollTo(0,0);
 }
 
 function render(){
@@ -76,7 +76,7 @@ async function next(){
   src.getContext('2d').drawImage(img,0,0,src.width,src.height);
   URL.revokeObjectURL(u);
   $('home').hidden=true;$('edit').hidden=false;
-  guide=null;fromCam=false;labels();pts=detect();draw();scrollTo(0,0);
+  guide=null;fromCam=false;labels();pts=detect();draw();checaNitidez();scrollTo(0,0);
 }
 
 const inset=()=>{const w=src.width,h=src.height,a=w*.06,b=h*.06;return[[a,b],[w-a,b],[w-a,h-b],[a,h-b]]};
@@ -296,7 +296,8 @@ dbp.catch(()=>{});
 async function tx(modo,fn){const db=await dbp;return new Promise((ok,no)=>{const t=db.transaction('docs',modo),r=fn(t.objectStore('docs'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)})}
 async function persist(){
   const m=mode, L=docs[m];ses[m]??=stamp();const session=ses[m], id=m+'_'+session, pages=Array.from(L,p=>p?p.blob:null);
-  try{const old=await tx('readonly',s=>s.get(id));await tx('readwrite',s=>pages.some(Boolean)?s.put({...old,id,mode:m,session,pages,texto:''}):s.delete(id));navigator.storage?.persist?.();remind()}
+  try{const old=await tx('readonly',s=>s.get(id));if(pages.some(Boolean))await tx('readwrite',s=>s.put({...old,id,mode:m,session,pages,texto:''}));
+    else if(old){await tx('readwrite',s=>s.put({...old,del:Date.now()}));delete ses[m]}navigator.storage?.persist?.();remind()}
   catch(e){alert('Não consegui guardar em Documentos. Baixe as imagens antes de fechar.')}
 }
 const NOMES={a4:'Folha A4',a5:'Folha A5',card:'Cartão'};
@@ -318,6 +319,7 @@ async function edit(id){
   d.onclose=async()=>{
     if(d.returnValue!=='ok')return;
     let c=$('eNew').value.trim()||$('eCat').value;
+    if(['todos','lixeira','favoritos','★ favoritos'].includes(c.toLowerCase()))c='Outros';
     c=categories().find(x=>x.toLowerCase()===c.toLowerCase())||c;
     if(!BASE.includes(c))try{localStorage.setItem('cats',JSON.stringify([...new Set([...categories(),c])]))}catch(e){}
     try{await tx('readwrite',s=>s.put({...r,name:$('eName').value.trim(),cat:c,val:$('eVal').value}));remind()}catch(e){alert('Não consegui salvar o nome.')}
@@ -353,27 +355,36 @@ async function showDocs(){
 }
 function paint(){
   const box=$('docs');thumbs.forEach(URL.revokeObjectURL);thumbs=[];box.innerHTML='';
-  const cs=['Todos',...categories()];if(!cs.includes(cat))cat='Todos';
+  const cs=['Todos','★ Favoritos',...categories(),'Lixeira'];if(!cs.includes(cat))cat='Todos';
   $('chips').replaceChildren(...cs.map(c=>{const b=document.createElement('button');b.className='s';b.textContent=c;b.setAttribute('aria-pressed',c===cat);b.onclick=()=>{cat=c;paint()};return b}));
   const plain=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(), q=plain($('busca').value);
-  const found=allDocs.filter(r=>(cat==='Todos'||catOf(r)===cat)&&(plain(nameOf(r)).includes(q)||plain(r.texto||'').replace(/\s/g,'').includes(q.replace(/\s/g,''))));
-  if(!found.length)box.textContent=allDocs.length?'Nenhum documento encontrado. Mude a busca ou a categoria.':'Nada aqui ainda. Digitalize algo e ele aparece nesta aba.';
+  const lixo=cat==='Lixeira';
+  const found=allDocs.filter(r=>!!r.del===lixo&&(lixo||cat==='Todos'||(cat==='★ Favoritos'?r.fav:catOf(r)===cat))&&(plain(nameOf(r)).includes(q)||plain(r.texto||'').replace(/\s/g,'').includes(q.replace(/\s/g,''))));
+  found.sort((a,b)=>lixo?b.del-a.del:(!!b.fav-!!a.fav));
+  if(!found.length)box.textContent=lixo&&!q?'A lixeira está vazia.':allDocs.length?'Nenhum documento encontrado. Mude a busca ou a categoria.':'Nada aqui ainda. Digitalize algo e ele aparece nesta aba.';
   for(const r of found){
     const el=document.createElement('div');el.className='pg';
     const u=URL.createObjectURL(r.pages.find(Boolean));thumbs.push(u);
-    const img=Object.assign(new Image(),{src:u,alt:'Enviar '+nameOf(r)});img.onclick=()=>openSend(r);
+    const img=Object.assign(new Image(),{src:u,alt:nameOf(r)});if(!lixo)img.onclick=()=>openSend(r);
     const t=document.createElement('b');t.textContent=nameOf(r);
     const info=document.createElement('small');info.style.display='block';info.textContent=`${catOf(r)}, ${dataBR(r.session)}`;
     const row=document.createElement('div');row.className='row';
     const add=(txt,f)=>{const b=document.createElement('button');b.className='s';b.textContent=txt;b.onclick=f;row.append(b)};
+    const grava=async novo=>{try{await tx('readwrite',s=>s.put(novo));await showDocs();remind()}catch(e){alert('Não consegui salvar a alteração.')}};
+    if(lixo){
+      const dias=Math.max(0,Math.ceil((r.del+PRAZO-Date.now())/864e5));info.textContent=`Apaga em ${dias} dia(s)`;
+      add('Restaurar',()=>{const{del,...volta}=r;grava(volta)});
+      add('Apagar de vez',async()=>{if(!confirm('Apagar para sempre? Não dá para desfazer.'))return;await tx('readwrite',s=>s.delete(r.id));showDocs()});
+      el.append(img,t,info,row);box.append(el);continue;
+    }
+    add(r.fav?'★ Favorito':'☆ Favoritar',()=>grava({...r,fav:!r.fav}));
     add('Enviar',()=>openSend(r));add('Preparar',()=>openPrep(r));add('Texto',()=>openOcr(r.id));add('Editar',()=>edit(r.id));
     add('Abrir',()=>{
       docs[r.mode].forEach(p=>p&&URL.revokeObjectURL(p.url));
       docs[r.mode]=r.pages.map(b=>b?{blob:b,url:URL.createObjectURL(b)}:undefined);
       ses[r.mode]=r.session;mode=r.mode;filter=mode==='card'?'beauty':'magic';if(mode==='card')sides=r.pages[1]?2:1;tab(false)});
-    add('Excluir',async()=>{if(!confirm('Excluir este documento do aparelho?'))return;
-      await tx('readwrite',st=>st.delete(r.id));
-      if(ses[r.mode]===r.session){docs[r.mode]=[];delete ses[r.mode]}showDocs()});
+    add('Excluir',async()=>{if(!confirm('Mover para a lixeira? Você tem 30 dias para restaurar.'))return;
+      if(ses[r.mode]===r.session){docs[r.mode]=[];delete ses[r.mode]}grava({...r,del:Date.now()})});
     const v=document.createElement('small');v.style.display='block';
     if(r.val){const d=diasPara(r.val);v.textContent=textoVal(r.val);if(d<=30)v.className='alerta'}
     el.append(img,t,info,v,row);box.append(el);
@@ -434,7 +445,7 @@ function avisoValidade(all){
   $('venc').replaceChildren(...lista.map(r=>{const b=document.createElement('button');b.className='s';b.style.cssText='display:block;width:100%;margin:4px 0';b.textContent=`${nameOf(r)}: ${textoVal(r.val)}`;b.onclick=()=>edit(r.id);return b}));
 }
 async function remind(){
-  let total=0;try{const all=await tx('readonly',s=>s.getAll());total=all.length;avisoValidade(all)}catch(e){}
+  let total=0;try{const all=(await tx('readonly',s=>s.getAll())).filter(r=>!r.del);total=all.length;avisoValidade(all)}catch(e){}
   const dias=+(store.get('diasBackup')||1), ult=+store.get('ultimoBackup');
   $('bkDays').value=dias;
   $('remind').hidden=!(total&&(!ult||Date.now()-ult>=dias*864e5));
@@ -636,3 +647,29 @@ $('oSave').onclick=async()=>{
   catch(e){$('oMsg').textContent='Não consegui salvar o texto.'}
 };
 $('oClose').onclick=()=>$('dlgOcr').close();$('dlgOcr').onclose=paraOcr;
+
+// ===== Aviso de foto tremida: força das bordas (laplaciano) comparada ao contraste =====
+function nitidez(){
+  const xs=pts.map(p=>p[0]), ys=pts.map(p=>p[1]), x0=Math.max(0,Math.min(...xs)), y0=Math.max(0,Math.min(...ys));
+  const bw=Math.min(src.width,Math.max(...xs))-x0, bh=Math.min(src.height,Math.max(...ys))-y0, k=Math.min(1,1200/Math.max(bw,bh));
+  const w=Math.max(3,Math.round(bw*k)), h=Math.max(3,Math.round(bh*k)), c=mk(w,h), x=c.getContext('2d');x.drawImage(src,x0,y0,bw,bh,0,0,w,h);
+  const d=x.getImageData(0,0,w,h).data, g=new Float32Array(w*h);
+  for(let i=0;i<g.length;i++)g[i]=(d[i*4]*3+d[i*4+1]*6+d[i*4+2])/10;
+  const lap=[], tons=[], mx=Math.round(w*.04)+1, my=Math.round(h*.04)+1; // ignora a borda do documento
+  for(let y=my;y<h-my;y++)for(let a=mx;a<w-mx;a++){const i=y*w+a;tons.push(g[i]);lap.push(Math.abs(4*g[i]-g[i-1]-g[i+1]-g[i-w]-g[i+w]))}
+  if(!lap.length)return null;
+  tons.sort((a,b)=>a-b);lap.sort((a,b)=>a-b);
+  const contraste=tons[tons.length*.995|0]-tons[tons.length*.005|0];
+  return contraste<40?null:lap[lap.length*.995|0]/contraste; // sem contraste não dá para avaliar
+}
+function checaNitidez(){const n=nitidez();$('blur').hidden=!(n!==null&&n<.28);$('retake').hidden=!fromCam}
+$('retake').onclick=()=>{if(busy)return;$('edit').hidden=true;openCam(mode==='card'?slot:list().length)};
+
+// ===== Lixeira: itens excluídos são apagados de vez após 30 dias (ao usar o app) =====
+const PRAZO=30*864e5;
+async function limpaLixeira(){
+  try{const all=await tx('readonly',s=>s.getAll()), velhos=all.filter(r=>r.del&&Date.now()-r.del>=PRAZO);
+    if(velhos.length)await tx('readwrite',s=>{velhos.forEach(r=>s.delete(r.id));return s.count()})}catch(e){}
+}
+limpaLixeira();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)limpaLixeira()});
