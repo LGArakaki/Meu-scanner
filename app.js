@@ -118,12 +118,26 @@ function draw(){
   pts.forEach((p,i)=>x[i?'lineTo':'moveTo'](p[0]*scale,p[1]*scale));x.closePath();x.stroke();
   for(const p of pts){x.beginPath();x.arc(p[0]*scale,p[1]*scale,11,0,7);x.fillStyle='#0fa88399';x.fill();x.stroke()}
   document.querySelectorAll('[data-f]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===filter));
+  if(drag>=0)lupa(x,cv);
+}
+// Lupa: amplia 3x o ponto arrastado, no lado oposto ao dedo
+function lupa(x,cv){
+  const[px,py]=pts[drag], r=Math.min(72,cv.width*.22,cv.height*.3), z=scale*3;
+  const cx=px*scale>cv.width/2?r+6:cv.width-r-6, cy=r+6;
+  x.save();x.beginPath();x.arc(cx,cy,r,0,7);x.clip();
+  x.fillStyle='#000';x.fillRect(cx-r,cy-r,r*2,r*2);
+  x.translate(cx,cy);x.scale(z,z);x.translate(-px,-py);x.drawImage(src,0,0);
+  x.strokeStyle='#0fa883';x.lineWidth=2/z;x.beginPath();
+  for(const j of[(drag+3)%4,(drag+1)%4]){x.moveTo(px,py);x.lineTo(...pts[j])}
+  x.stroke();x.restore();
+  x.strokeStyle='#fff';x.lineWidth=4;x.beginPath();x.arc(cx,cy,r,0,7);x.stroke();
+  x.strokeStyle='#ff4f81';x.lineWidth=1.5;x.beginPath();x.moveTo(cx-14,cy);x.lineTo(cx+14,cy);x.moveTo(cx,cy-14);x.lineTo(cx,cy+14);x.stroke();
 }
 let drag=-1;
 const pos=e=>{const r=$('cv').getBoundingClientRect();return[(e.clientX-r.left)*$('cv').width/r.width/scale,(e.clientY-r.top)*$('cv').height/r.height/scale]};
-$('cv').onpointerdown=e=>{const p=pos(e),ds=pts.map(q=>Math.hypot(q[0]-p[0],q[1]-p[1])),m=Math.min(...ds);if(m<45/scale){drag=ds.indexOf(m);$('cv').setPointerCapture(e.pointerId)}};
+$('cv').onpointerdown=e=>{const p=pos(e),ds=pts.map(q=>Math.hypot(q[0]-p[0],q[1]-p[1])),m=Math.min(...ds);if(m<45/scale){drag=ds.indexOf(m);$('cv').setPointerCapture(e.pointerId);draw()}};
 $('cv').onpointermove=e=>{if(drag<0)return;const p=pos(e);pts[drag]=[Math.max(0,Math.min(src.width,p[0])),Math.max(0,Math.min(src.height,p[1]))];draw()};
-$('cv').onpointerup=$('cv').onpointercancel=()=>drag=-1;
+$('cv').onpointerup=$('cv').onpointercancel=()=>{if(drag<0)return;drag=-1;draw()};
 
 // Homografia: leva cada pixel do resultado ao ponto correspondente na foto
 function homography(W,H,q){
@@ -655,14 +669,24 @@ function nitidez(){
   const w=Math.max(3,Math.round(bw*k)), h=Math.max(3,Math.round(bh*k)), c=mk(w,h), x=c.getContext('2d');x.drawImage(src,x0,y0,bw,bh,0,0,w,h);
   const d=x.getImageData(0,0,w,h).data, g=new Float32Array(w*h);
   for(let i=0;i<g.length;i++)g[i]=(d[i*4]*3+d[i*4+1]*6+d[i*4+2])/10;
-  const lap=[], tons=[], mx=Math.round(w*.04)+1, my=Math.round(h*.04)+1; // ignora a borda do documento
-  for(let y=my;y<h-my;y++)for(let a=mx;a<w-mx;a++){const i=y*w+a;tons.push(g[i]);lap.push(Math.abs(4*g[i]-g[i-1]-g[i+1]-g[i-w]-g[i+w]))}
-  if(!lap.length)return null;
-  tons.sort((a,b)=>a-b);lap.sort((a,b)=>a-b);
-  const contraste=tons[tons.length*.995|0]-tons[tons.length*.005|0];
-  return contraste<40?null:lap[lap.length*.995|0]/contraste; // sem contraste não dá para avaliar
+  const tons=Array.from(g).sort((a,b)=>a-b), contraste=tons[tons.length*.995|0]-tons[tons.length*.005|0];
+  if(contraste<40)return null; // sem contraste não dá para avaliar
+  const mx=Math.round(w*.04)+9, my=Math.round(h*.04)+9; // ignora a borda do documento
+  // Mede cada direção: em borda nítida a mudança acontece em 1 ou 2 pixels; tremida, se espalha
+  const direcao=s=>{
+    const v=[];
+    for(let y=my;y<h-my;y++)for(let a=mx;a<w-mx;a++){
+      const i=y*w+a, d=Math.abs(g[i+s]-g[i]);
+      if(d<contraste*.04||d<Math.abs(g[i]-g[i-s])||d<Math.abs(g[i+2*s]-g[i+s]))continue; // só o centro da borda
+      let lo=255,hi=0;for(let k=-8;k<=8;k++){const q=g[i+k*s];if(q<lo)lo=q;if(q>hi)hi=q}
+      if(hi-lo>contraste*.2)v.push(d/(hi-lo));
+    }
+    if(v.length<60)return null;v.sort((a,b)=>a-b);return v[v.length*.75|0];
+  };
+  const r=[direcao(1),direcao(w)].filter(n=>n!==null);
+  return r.length?Math.min(...r):null; // vale a pior direção
 }
-function checaNitidez(){const n=nitidez();$('blur').hidden=!(n!==null&&n<.28);$('retake').hidden=!fromCam}
+function checaNitidez(){const n=nitidez();$('blur').hidden=!(n!==null&&n<.45);$('retake').hidden=!fromCam}
 $('retake').onclick=()=>{if(busy)return;$('edit').hidden=true;openCam(mode==='card'?slot:list().length)};
 
 // ===== Lixeira: itens excluídos são apagados de vez após 30 dias (ao usar o app) =====
